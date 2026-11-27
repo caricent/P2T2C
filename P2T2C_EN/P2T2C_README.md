@@ -1,6 +1,6 @@
 # P2T2C Core Workflow
 
-P2T2C means Proposal-to-Truth-to-Code. Version 0.18 helps one person and AI deliver quickly and reliably: agree on the goal, read SOT scaled to corpus size, work continuously with necessary checks, then deliver with minimal records. The model chooses methods, tools, and record shape without reconfirming clear decisions.
+P2T2C means Proposal-to-Truth-to-Code. Version 0.19 helps one person and AI deliver quickly and reliably: agree on the goal, locate impacted SOT deterministically, work continuously with clean-context checks on high-risk diffs, then deliver with minimal records. The model chooses methods, tools, and record shape without reconfirming clear decisions.
 
 ## Everyday Work
 
@@ -45,16 +45,19 @@ Existing standard may also use `archive --spec NNN-change --json`. Archive inclu
 Current rules live only in `docs/sot/**` (excluding cold history in `docs/sot/_history/` and derived indexes) across four layers: active prose (single-domain ownership, revised in place), `INV-*` global invariants, exact/machine resources (`*_RESOURCES.md` or `kind: "exact_resource"`), and cold history. `docs/sot/manifest.yaml` is project-owned, seeded on fresh install, and excluded from static release checksums.
 
 ```bash
+.p2t2c/bin/p2t2c sot impacted [paths...] [--staged|--base main] [--with-clauses]
+.p2t2c/bin/p2t2c sot drift [paths...] [--staged|--base main]
 .p2t2c/bin/p2t2c sot search <query>
 .p2t2c/bin/p2t2c sot outline docs/sot/...md
 .p2t2c/bin/p2t2c sot read RULE-ID [ID2...] --compact [--with-deps [1|2]] [--max-chars 24000]
+.p2t2c/bin/p2t2c sot retire RULE-OLD-001 --to docs/sot/_history/<domain>/<FILE>_HISTORY.md [--replaced-by ID] [--dry-run|--apply]
 .p2t2c/bin/p2t2c sot sync [--check] [--index]
 .p2t2c/bin/p2t2c sot refresh-manifest [--check]
 .p2t2c/bin/p2t2c sot index [--out docs/sot/INDEX.md] [--check]
 .p2t2c/bin/p2t2c sot lint [--profile advisory|strict]
 ```
 
-`sot sync` atomically refreshes the manifest, refreshes the derived index when configured, and runs core integrity checks (unique multi-segment IDs, no dangling active references, no `Status: Superseded` blocks). Prose budgets (default advisory 25,000 chars), anti-stacking, and temporary-noise checks remain configurable via optional `.p2t2c/sot_policy.yaml` in `advisory` or `strict` mode.
+Add optional `applies_to` (code path globs; `["**"]` for global invariants), `aliases` (search synonyms), and `verify` (recommended check commands) to entries in `docs/sot/manifest.yaml` to power deterministic `sot impacted` lookup and `sot drift` checks. `sot sync` atomically refreshes the manifest, updates any configured derived index, and verifies core integrity. See `.p2t2c/templates/core/TOOL_INTEGRATION.md` for Harness `PostToolUse`, Git Hook, CI recipes, and the four on-demand core skills.
 
 ## On Demand Maintenance and Upgrades
 

@@ -1,6 +1,6 @@
 # P2T2C_AGENTS.md — AI 入口
 
-P2T2C 0.18 服务于一个人与 AI 又快又好地交付：明确目标，精准读 SOT，连续推进，真实验收，最小记录。当前规则只由 docs/sot/**（冷历史与派生索引除外）定义。
+P2T2C 0.19 服务于一个人与 AI 又快又好地交付：明确目标，确定性定位 SOT，连续推进，独立核验高风险改动，最小记录。当前规则只由 docs/sot/**（冷历史与派生索引除外）定义。
 
 ## 开始与继续
 
@@ -11,8 +11,8 @@ P2T2C 0.18 服务于一个人与 AI 又快又好地交付：明确目标，精�
   - **compact v2**（单文件 SP）：需要留痕或跨会话的 R1，以及无需独立架构设计的轻量 R2（支持多文件 `truth_refs`）。
   - **standard v1**（SP + design.md + tasks.md）：需要独立架构/迁移设计的复杂 R1 或重大 R2。
 - 清晰 R1 和已明确决定的 R2 不重复确认。R2 未决时直接输出精简 Decision Brief（影响面、2–3 互斥选项与推荐、SOT 变更预览）停线确认；决定明确后先原位更新 SOT 并运行 `.p2t2c/bin/p2t2c sot sync`，有记录时用 `.p2t2c/bin/p2t2c bind-truth` 自动绑定单/多文件 SHA-256，再实施。
-- 按体量读取 SOT：总活跃正文 < 30KB 或命中领域文件 < 15KB 时可直接整读适用文件（充分利用缓存且避免遗漏）；大型 SOT 优先用派生索引及 `.p2t2c/bin/p2t2c sot search|outline|read --compact --with-deps` 精准取条款、同文件 `INV-*` 与依赖。改 SOT 坚持单域归属、原位收敛、公共约束归 `INV-*`、精确资源隔离、失效原文提取有效义务后迁入 `docs/sot/_history/`，改后运行 `p2t2c sot sync`。
-- 模型选择检索、拆解、实现、调试与检查方法。普通失败在授权内继续修复；检查与改动影响相称并复用有效结果，不为低影响文字修改补造测试。
+- 定位并读取 SOT：项目在 `docs/sot/manifest.yaml` 声明 `applies_to` 时，优先用 `.p2t2c/bin/p2t2c sot impacted [<路径>] --with-clauses` 确定性获取受影响 `INV-*`、`RULE-*` 与推荐验证命令；总活跃正文 < 30KB 或命中领域文件 < 15KB 时可直接整读适用文件；大型 SOT 配合派生索引及 `p2t2c sot search|outline|read --compact --with-deps`。改 SOT 坚持单域归属、原位收敛、公共约束归 `INV-*`、精确资源隔离、失效原文提取有效义务后用 `p2t2c sot retire` 无损冷迁至 `docs/sot/_history/`，改后运行 `p2t2c sot sync`。
+- 模型选择检索、拆解、实现、调试与检查方法。普通失败在授权内继续修复；检查与改动影响相称并复用有效结果，不为低影响文字修改补造测试。高风险 R1 与全部 R2 建议按 `.p2t2c/skills/spec-verify/SKILL.md` 执行独立上下文 Diff × SOT 核验，并用 `p2t2c sot drift` 检查规范漂移与悬空代码引用。
 - 有持久化记录时，compact 在 SP、standard 在 tasks 记录实际结果、检查范围、未验证部分和必要接续；无须为未发生的危险操作填占位字段，无需独立交接文件。
 
 ## 停止动作与完成
@@ -25,7 +25,7 @@ P2T2C 0.18 服务于一个人与 AI 又快又好地交付：明确目标，精�
 ## 按需入口
 
 - 当前 SP 位于 docs/proposals/；standard 的设计与任务位于 docs/specs/。
-- 文档字段与命令示例：P2T2C_README.md、.p2t2c/templates/core/、.p2t2c/templates/truth/。
+- 文档字段、Hooks 接入与按需核心 Skills：P2T2C_README.md、.p2t2c/templates/core/TOOL_INTEGRATION.md、.p2t2c/skills/{sot-authoring,r2-decision,spec-verify,handoff}/SKILL.md。
 - 完整治理：docs/sot/governance/P2T2C_GOVERNANCE.md。
 - 仅当前工作确有既存 CPK/run 时，使用原 legacy context/status/evidence/verify/close。配置和证据不转换。
 - `docs/sot/_history/`、冷归档、原始 legacy 日志和迁移记录只在对应恢复、冲突或审计时读取。

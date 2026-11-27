@@ -360,6 +360,13 @@ sub validate_truth_manifest {
             my $kind=$1;
             $self->error("docs/sot/manifest.yaml invalid kind '$kind' for $path") if $kind!~/\A(?:prose|exact_resource)\z/;
         }
+        if (($truth_block//'')=~/^\s*applies_to:\s*(\[[^\n]*\])/m) {
+            my $pats = P2T2C::SOT::parse_inline_string_list($1);
+            for my $pat (@$pats) {
+                $self->error("docs/sot/manifest.yaml unsafe applies_to pattern '$pat' for $path")
+                    if !defined($pat) || $pat eq '' || $pat =~ m{\A/|(?:\A|/)\.\.(?:/|\z)|//|[\x00-\x1f\x7f]};
+            }
+        }
         $self->error("docs/sot/manifest.yaml topics missing for $path") if ($truth_block//'')!~/^\s*topics:\s*\[[^\]]*"[^\]]+\]/m;
     }
     $self->error('docs/sot/manifest.yaml must declare at least one Truth locator with digest and rule_ids') if !@blocks;
@@ -403,7 +410,7 @@ sub run {
     else {for my $line (split /\r?\n/,$mraw) {next if $line=~/^\s*(?:#.*)?$/;$line=~s/^\s+|\s+$//g;if($line=~m{\A/|(?:\A|/)\.\.(?:/|\z)|//}){$self->error("$manifest contains unsafe path: $line");next}push @required,$line}}
     $self->error("$manifest contains no managed paths") if !@required;
     $self->error("missing required file: $_") for grep {!-f $_} @required;
-    $self->phrase('.p2t2c/VERSION','0.18.0'); $self->phrase('.p2t2c/manifest.yaml','version: "0.18.0"');
+    $self->phrase('.p2t2c/VERSION','0.19.0'); $self->phrase('.p2t2c/manifest.yaml','version: "0.19.0"');
     $self->phrase('docs/sot/manifest.yaml','truth_root: "docs/sot"');
     $self->phrase('.p2t2c/manifest.yaml','document_formats: "standard-v1,compact-v2"');
     $self->phrase('.p2t2c/manifest.yaml','default_shape: "standard"');

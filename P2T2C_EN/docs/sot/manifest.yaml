@@ -5,9 +5,9 @@ truth_root: "docs/sot"
 
 truth_documents:
   - path: "docs/sot/governance/P2T2C_GOVERNANCE.md"
-    sha256: "f70d6d639781363207c23fb06f02e46061d63e8f690648105f984898c7c2a6f7"
+    sha256: "c1f84a85b35035a64e66e94372c278ce22bf56999cd979f548c907269eb4af15"
     rule_ids: ["RULE-GOV-001", "RULE-GOV-002", "RULE-GOV-003", "RULE-GOV-004", "RULE-GOV-006", "RULE-GOV-007", "RULE-GOV-008", "RULE-GOV-009", "RULE-GOV-014", "RULE-GOV-015", "RULE-GOV-016", "RULE-GOV-017", "RULE-GOV-018", "RULE-GOV-019", "RULE-GOV-020", "RULE-GOV-024", "RULE-GOV-025", "RULE-GOV-026"]
-    decision_ids: ["DEC-GOV-013", "DEC-GOV-017", "DEC-GOV-020", "DEC-GOV-021", "DEC-GOV-022"]
+    decision_ids: ["DEC-GOV-013", "DEC-GOV-017", "DEC-GOV-020", "DEC-GOV-021", "DEC-GOV-022", "DEC-GOV-023"]
     topics: ["governance", "Truth", "core actions", "proposal", "design", "tasks", "Archive", "document migration", "legacy compatibility", "install upgrade", "bilingual release"]
 
 adrs: []

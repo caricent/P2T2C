@@ -319,6 +319,137 @@ class SotToolingTests(unittest.TestCase):
         self.assertEqual(failed['state'], 'failed')
         self.assertTrue(any('RULE-GHOST-404' in e for e in failed['errors']))
 
+    def test_impacted_drift_smart_search_and_lossless_retire(self):
+        self.seed_sample_sot()
+        # Add Chinese SOT doc with applies_to, aliases, verify and global INV doc
+        auth_dir = self.root / 'docs/sot/auth'
+        sec_dir = self.root / 'docs/sot/security'
+        auth_dir.mkdir(parents=True, exist_ok=True)
+        sec_dir.mkdir(parents=True, exist_ok=True)
+        (sec_dir / 'SECURITY.md').write_text(
+            '# Global Security\n\n'
+            '## INV-SEC-001: Secret Hygiene\n\n'
+            'Never emit plaintext tokens in logs.\n',
+            encoding='utf-8',
+        )
+        (auth_dir / 'SESSION.md').write_text(
+            '# 登录会话规范\n\n'
+            '## INV-AUTH: 鉴权不变量\n\n'
+            '所有受保护接口必须校验有效会话。\n\n'
+            '## RULE-AUTH-001: 登录会话超时\n\n'
+            '闲置 30 分钟后会话必须过期失效。\n\n'
+            '## RULE-AUTH-002: 旧版 Cookie 兜底\n\n'
+            '历史旧版 Cookie 兼容逻辑。\n',
+            encoding='utf-8',
+        )
+        self.run_sot('sync', code=0)
+
+        # Attach applies_to, aliases, verify to manifest entries and confirm refresh-manifest/sync preserves them
+        m_path = self.root / 'docs/sot/manifest.yaml'
+        m_text = m_path.read_text(encoding='utf-8')
+        m_text = m_text.replace(
+            '    topics: ["Global Security"]\n',
+            '    topics: ["Global Security"]\n    applies_to: ["**"]\n',
+        )
+        m_text = m_text.replace(
+            '    topics: ["登录会话规范"]\n',
+            '    topics: ["登录会话规范"]\n'
+            '    applies_to: ["src/auth/**", "db/migrations/*auth*"]\n'
+            '    aliases: ["鉴权", "session", "token"]\n'
+            '    verify: ["pytest tests/auth"]\n',
+        )
+        m_path.write_text(m_text, encoding='utf-8')
+        self.run_checker(code=0)
+        # Re-running sync must preserve applies_to, aliases, verify
+        (auth_dir / 'SESSION.md').write_text(
+            (auth_dir / 'SESSION.md').read_text(encoding='utf-8') + '\n补充说明：刷新令牌轮换。\n',
+            encoding='utf-8',
+        )
+        self.run_sot('sync', code=0)
+        m_after = m_path.read_text(encoding='utf-8')
+        self.assertIn('applies_to: ["src/auth/**", "db/migrations/*auth*"]', m_after)
+        self.assertIn('aliases: ["鉴权", "session", "token"]', m_after)
+        self.assertIn('verify: ["pytest tests/auth"]', m_after)
+
+        # Smart search: matches alias + CJK 2-gram fuzzy fallback ("登录态超时" -> "登录会话超时")
+        s_alias = self.run_sot('search', 'token')
+        self.assertGreaterEqual(s_alias['total_matches'], 1)
+        self.assertEqual(s_alias['match_mode'], 'exact')
+        self.assertTrue(any(m['path'] == 'docs/sot/auth/SESSION.md' for m in s_alias['matches']))
+
+        s_cjk = self.run_sot('search', '登录态超时')
+        self.assertGreaterEqual(s_cjk['total_matches'], 1)
+        self.assertEqual(s_cjk['match_mode'], 'fuzzy')
+        self.assertEqual(s_cjk['matches'][0]['id'], 'RULE-AUTH-001')
+
+        # Impacted lookup: domain match + global INV match + unmapped path + verify commands + --with-clauses
+        imp = self.run_sot('impacted', 'src/auth/login.py', 'src/other/util.py', '--with-clauses')
+        matched_paths = [d['path'] for d in imp['matched_documents']]
+        self.assertIn('docs/sot/auth/SESSION.md', matched_paths)
+        self.assertIn('docs/sot/security/SECURITY.md', matched_paths)
+        self.assertEqual(imp['verify_commands'], ['pytest tests/auth'])
+        self.assertEqual(imp['unmapped_paths'], ['src/other/util.py'])
+        clause_ids = [c['id'] for c in imp['clauses']]
+        self.assertIn('INV-SEC-001', clause_ids)
+        self.assertIn('INV-AUTH', clause_ids)
+        self.assertIn('RULE-AUTH-001', clause_ids)
+        # Invariants appear before regular rules in --with-clauses output
+        self.assertLess(clause_ids.index('INV-AUTH'), clause_ids.index('RULE-AUTH-001'))
+
+        # Drift check inside a real git repo: detects unreviewed domain edits and fails on dangling code-to-SOT refs
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', 'config', 'user.name', 'p2t2c-test'], cwd=self.root, check=True)
+        subprocess.run(['git', 'config', 'user.email', 'p2t2c@example.invalid'], cwd=self.root, check=True)
+        code_file = self.root / 'src/auth/login.py'
+        code_file.parent.mkdir(parents=True, exist_ok=True)
+        code_file.write_text('# Implements: RULE-AUTH-001\ndef login():\n    return True\n', encoding='utf-8')
+        subprocess.run(['git', 'add', '.'], cwd=self.root, check=True)
+        subprocess.run(['git', 'commit', '-qm', 'baseline'], cwd=self.root, check=True)
+
+        # Modify mapped code without updating SOT -> review_needed (exit 0)
+        code_file.write_text('# Implements: RULE-AUTH-001\ndef login():\n    return False\n', encoding='utf-8')
+        dr_rev = self.run_sot('drift', code=0)
+        self.assertEqual(dr_rev['state'], 'review_needed')
+        self.assertEqual([d['sot_path'] for d in dr_rev['review_domains']], ['docs/sot/auth/SESSION.md'])
+        self.assertEqual(dr_rev['dangling_code_references'], [])
+
+        # Introduce dangling code-to-SOT reference -> failed (exit 1)
+        code_file.write_text('# Implements: RULE-AUTH-999\ndef login():\n    return False\n', encoding='utf-8')
+        dr_fail = self.run_sot('drift', code=1)
+        self.assertEqual(dr_fail['state'], 'failed')
+        self.assertEqual(dr_fail['dangling_code_references'][0]['id'], 'RULE-AUTH-999')
+
+        # Restore valid code ref and test lossless retire
+        code_file.write_text('# Implements: RULE-AUTH-001\ndef login():\n    return True\n', encoding='utf-8')
+        # Add an active reference to RULE-AUTH-002 from PRODUCT.md -> retire must block with zero writes!
+        prod = self.root / 'docs/sot/product/PRODUCT.md'
+        prod_orig = prod.read_text(encoding='utf-8')
+        prod.write_text(prod_orig + '\nDepends on RULE-AUTH-002.\n', encoding='utf-8')
+        self.run_sot('sync', code=0)
+        hist_target = 'docs/sot/_history/auth/SESSION_HISTORY.md'
+        blocked = self.run_sot('retire', 'RULE-AUTH-002', '--to', hist_target, '--apply', code=1)
+        self.assertEqual(blocked['state'], 'blocked_by_references')
+        self.assertFalse((self.root / hist_target).exists())
+        self.assertIn('RULE-AUTH-002', (auth_dir / 'SESSION.md').read_text(encoding='utf-8'))
+
+        # Clear active bare reference, dry-run writes nothing, then --apply moves verbatim and syncs
+        prod.write_text(prod_orig, encoding='utf-8')
+        self.run_sot('sync', code=0)
+        dry = self.run_sot('retire', 'RULE-AUTH-002', '--to', hist_target, '--replaced-by', 'RULE-AUTH-001', '--dry-run', code=0)
+        self.assertEqual(dry['state'], 'dry_run')
+        self.assertFalse((self.root / hist_target).exists())
+
+        retired = self.run_sot('retire', 'RULE-AUTH-002', '--to', hist_target, '--replaced-by', 'RULE-AUTH-001', '--apply', code=0)
+        self.assertEqual(retired['state'], 'retired')
+        self.assertTrue((self.root / hist_target).is_file())
+        hist_text = (self.root / hist_target).read_text(encoding='utf-8')
+        self.assertIn('## RULE-AUTH-002: 旧版 Cookie 兜底', hist_text)
+        self.assertIn('Replaced-by: `RULE-AUTH-001`', hist_text)
+        self.assertNotIn('RULE-AUTH-002', (auth_dir / 'SESSION.md').read_text(encoding='utf-8'))
+        self.assertIn('RULE-AUTH-001', (auth_dir / 'SESSION.md').read_text(encoding='utf-8'))
+        self.run_checker(code=0)
+        self.assertEqual(self.run_sot('lint', '--profile', 'strict', code=0)['state'], 'passed')
+
 
 if __name__ == '__main__':
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(SotToolingTests)

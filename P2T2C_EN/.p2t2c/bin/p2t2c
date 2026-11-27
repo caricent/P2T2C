@@ -16,7 +16,7 @@ Usage:
   p2t2c archive --spec NNN-name [--record-digest SHA256] [--json]
   p2t2c validate-docs [--proposal SP-YYYYMMDD-name] [--ready] [--json]
   p2t2c recover --proposal SP-YYYYMMDD-name [--json]
-  p2t2c sot <search|outline|read|sync|refresh-manifest|index|lint> [options]
+  p2t2c sot <search|outline|read|impacted|drift|retire|sync|refresh-manifest|index|lint> [options]
   p2t2c docs-migrate --dry-run|--apply|--rollback REPORT [migration options]
 
 Legacy 0.14.x work only:

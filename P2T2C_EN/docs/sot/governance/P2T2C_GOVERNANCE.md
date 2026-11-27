@@ -186,9 +186,9 @@ Expand active compact into v1 standard when complexity requires dedicated design
 
 Status: Active
 
-Entry points locate the version, work identity, authority, and necessary boundaries. Scale SOT reading to corpus size: read compact domain files directly (< 15 KB, or total active prose < 30 KB) to maximize cache hits and avoid omissions; for larger corpora, route via a derived index and native `p2t2c sot search|outline|read --compact --with-deps` to load exact clauses, same-file `INV-*` invariants, and budgeted core dependencies. Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point, full `manifest.yaml`, or entire very large files on each step.
+Entry points locate the version, work identity, authority, and necessary boundaries. Scale SOT reading to corpus size and path bindings: when `docs/sot/manifest.yaml` declares `applies_to`, prefer `p2t2c sot impacted [<paths...>] --with-clauses` to surface affected `INV-*`, `RULE-*`, and suggested verify commands deterministically; read compact domain files directly (< 15 KB, or total active prose < 30 KB) to maximize cache hits and avoid omissions; for larger corpora, route via a derived index and native `p2t2c sot search|outline|read --compact --with-deps` (with alias/CJK-aware search and budgeted dependency expansion). Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point, full `manifest.yaml`, or entire very large files on each step.
 
-Native `p2t2c sot` parses clauses directly from standard Markdown headings without special comment markers. After editing SOT, run `p2t2c sot sync` to refresh `docs/sot/manifest.yaml`, refresh any configured derived index, and verify core integrity in one step. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
+Native `p2t2c sot` parses clauses directly from standard Markdown headings without special comment markers. After editing SOT, run `p2t2c sot sync` (or trigger it via Harness/Git Hooks) to refresh `docs/sot/manifest.yaml`, refresh any configured derived index, and verify core integrity in one step. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
 
 Reuse still-valid content. Refresh affected context when goals, branches, related SOT, dependencies, or workspace content change. For tracked work, persist necessary next actions, pending decisions/blockers, branch/code state, unsynchronized work, and evidence/environment limitations in compact SP or standard tasks. Omit empty handoffs. Use native session capabilities rather than a separate state service. A record does not synchronize code or local evidence; never implicitly commit/push, and report missing required validation environments honestly.
 
@@ -200,7 +200,7 @@ Projects define required tests, CI, device acceptance, and release obligations. 
 
 Record actual methods, coverage, checked state, and sources without copying long logs or forcing commits. Explain not-run, inapplicable, and stale results in prose; do not extend v1 Tests enums. Unmet necessary acceptance or stale evidence must set Known blockers: present; standard also retains unfinished obligations. Never silently narrow scope at completion.
 
-Verify and independent review depend on impact. Absence alone does not block, but known failed tests or unresolved Critical findings must be recorded and block completion. Fields and Archive do not independently prove product correctness; project checks and behavioral evaluation detect missing or false declarations.
+Verify and independent review depend on impact. For high-risk R1 (security, permissions, billing, migrations, core state machines) and all R2 changes, follow `.p2t2c/skills/spec-verify/SKILL.md` to run clean-context read-only verification fed only `p2t2c sot impacted --with-clauses`, `git diff`, and actual test output alongside `p2t2c sot drift`. Absence alone does not block, but known failed tests or unresolved Critical findings must be recorded and block completion. Fields and Archive do not independently prove product correctness; project checks and behavioral evaluation detect missing or false declarations.
 
 Archive runs no tests, review, CI, or release smoke. P2T2C release checks run explicitly for this framework release, not on ordinary consumer tasks.
 
@@ -264,7 +264,7 @@ SOT holds current effective rules constraining future implementation or acceptan
 
 Update evolving rules in place and express still-valid historical compatibility via compact tables or single sentences. Active SOT must not contain stacked amendment banners (`Amendment:`, stacked successor banners), `Status: Superseded` / `Partially superseded`, one-off experiment/trial spend logs, temporary tool-call IDs, single-run logs, or full test assertion scripts. Keep `manifest.yaml` `topics` to short locator terms.
 
-Structural reorganization and cold retirement are R1 and must never silently alter semantics or drop active exceptions. Retiring or merging old IDs follows a lossless three-step closure: extract all still-active obligations into target current `RULE-*` clauses, copy the original text verbatim into `docs/sot/_history/<domain>/`, and clean up active bare references followed by `p2t2c sot refresh-manifest` (batch cleanups should keep a mapping ledger).
+Structural reorganization and cold retirement are R1 and must never silently alter semantics or drop active exceptions. Retiring or merging old IDs follows a lossless three-step closure: extract all still-active obligations into target current `RULE-*` clauses, clear external active bare references, then run `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply` (or the equivalent manual steps) to preserve original text verbatim in cold history and sync `docs/sot/manifest.yaml`. Manifest entries may optionally declare `applies_to`, `aliases`, and `verify` to power deterministic impact lookup and drift checks.
 
 Core structural integrity (`RULE-GOV-009`) always applies. Single-file active prose budgets (default advisory 25,000 chars), anti-stacking/noise rules, and derived index freshness checks are configured per project scale via optional `.p2t2c/sot_policy.yaml` (`advisory` or `strict`), invoked on demand or in CI via `p2t2c sot lint` without binding into everyday `archive` or requiring whole-repository cleanup for ordinary work.
 
@@ -332,3 +332,13 @@ Decision: Align P2T2C with modern long-context, prompt-cached, harness-native mo
 2. **Establish R1-Direct and stable compact R1/R2**: exempt clear, reversible single-session R1 from SP files; promote compact v2 to stable for tracked R1 and lightweight R2 with `in_progress` R1 defaults and optional `Dangerous operations` fields; make boilerplate standard v1 sections optional instead of requiring `- None` placeholders.
 3. **Multi-file R2 binding and `p2t2c bind-truth`**: validate optional `truth_refs`/`truth_digests` arrays across all bound SOT files and provide transactional `p2t2c bind-truth` to eliminate hand-copied SHA-256 digests.
 4. **Adaptive SOT reading and single-step sync**: read small domain SOT directly while adding `p2t2c sot sync` and budgeted `p2t2c sot read --with-deps` for larger corpora.
+
+## DEC-GOV-023: 0.19 Code-to-SOT Impact Mapping, Drift Checks, Cold-Retirement Helper, and Clean-Context Verification
+
+Status: Active
+Date: 2026-11-28
+
+Decision: Keep the low-overhead core of 0.18 while strengthening contract discovery and real verification for high-quality AI delivery:
+1. **Deterministic code-to-SOT mapping**: extend `docs/sot/manifest.yaml` with optional `applies_to`, `aliases`, and `verify` metadata, and add `p2t2c sot impacted` (paths / `--staged` / `--base` / `--with-clauses`) plus `p2t2c sot drift` (flagging unreviewed domain edits and failing on dangling code-to-SOT references) to prevent missed `INV-*` invariants and silent drift.
+2. **Smarter search & lossless retirement**: upgrade `p2t2c sot search` with alias weighting and CJK 2-gram / multi-term fuzzy fallback, and add `p2t2c sot retire` to enforce and automate `RULE-GOV-024` lossless cold retirement.
+3. **Clean-context verification & modern skills/hooks**: ship four on-demand core skills (`sot-authoring`, `r2-decision`, `spec-verify`, `handoff`), add deterministic Harness `PostToolUse`, Git Hook, and CI recipes in `TOOL_INTEGRATION.md`, and upgrade SOT templates and the 6-scenario behavioral eval rubric.

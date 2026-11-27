@@ -128,6 +128,7 @@ stable_manifest() {
     skip_language && /^  - / { skip_language=0; next }
     /^[[:space:]]+sha256:/ { next }
     /^[[:space:]]+topics:/ { next }
+    /^[[:space:]]+aliases:/ { next }
     { print }
   ' "$1"
 }
@@ -309,7 +310,7 @@ project_overlay_diff="$(diff -u \
 }
 
 for root in "$en" "$cn"; do
-  grep -q '^version: "0.18.0"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.18.0"
+  grep -q '^version: "0.19.0"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.19.0"
   grep -q 'compact_status: "stable"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not mark compact_status stable"
   grep -q 'sot_manifest_ownership: "project_owned_initialized_on_fresh_install_not_release_managed"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare project-owned SOT manifest"
   cmp -s "$root/docs/sot/manifest.yaml" "$root/.p2t2c/templates/truth/manifest.example.yaml" || error "$root docs/sot/manifest.yaml differs from manifest seed template"
@@ -359,6 +360,10 @@ for root in "$en" "$cn"; do
   [[ -f "$root/.p2t2c/migrations/0.15.0-to-0.16.0.md" ]] || error "$root missing 0.15.0-to-0.16.0 migration"
   [[ -f "$root/.p2t2c/migrations/0.16.0-to-0.17.0.md" ]] || error "$root missing 0.16.0-to-0.17.0 migration"
   [[ -f "$root/.p2t2c/migrations/0.17.0-to-0.18.0.md" ]] || error "$root missing 0.17.0-to-0.18.0 migration"
+  [[ -f "$root/.p2t2c/migrations/0.18.0-to-0.19.0.md" ]] || error "$root missing 0.18.0-to-0.19.0 migration"
+  for core_skill in core sot-authoring r2-decision spec-verify handoff; do
+    [[ -f "$root/.p2t2c/skills/$core_skill/SKILL.md" ]] || error "$root missing core skill: $core_skill"
+  done
   [[ -x "$root/.p2t2c/bin/p2t2c" ]] || error "$root dispatcher is missing or not executable"
   [[ -x "$root/.p2t2c/bin/p2t2c_sot.pl" && -f "$root/.p2t2c/lib/P2T2C/SOT.pm" ]] || error "$root native SOT tooling is missing"
   [[ -f "$root/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || error "$root governance history is missing from docs/sot/_history/governance/"

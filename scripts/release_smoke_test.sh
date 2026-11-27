@@ -1824,7 +1824,7 @@ assert_installed_assets() {
 
   [[ -f "$target/.p2t2c/project_config.yaml" ]] || fail "new install omitted project configuration"
   [[ -f "$target/docs/sot/manifest.yaml" ]] || fail "new install omitted seeded SOT manifest"
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "new install did not install 0.18.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.19.0" ]] || fail "new install did not install 0.19.0"
   grep -q 'enforcement: "required"' "$release_root/.p2t2c/project_config.yaml" || fail "release root project configuration is not required-mode"
   if managed_paths "$release_root/.p2t2c/managed-files.txt" | grep -qx '.p2t2c/project_config.yaml'; then
     fail "project-owned project_config.yaml entered the managed inventory"
@@ -1865,7 +1865,8 @@ assert_installed_assets() {
     || fail "new install omitted core document schemas"
   [[ -f "$target/.p2t2c/skills/admit-route/SKILL.md" && -f "$target/.p2t2c/skills/execute/SKILL.md" && -f "$target/.p2t2c/skills/verify-close/SKILL.md" ]] \
     || fail "new install omitted one or more phase skills"
-  [[ -f "$target/.p2t2c/skills/core/SKILL.md" ]] || fail "new install omitted the core skill"
+  [[ -f "$target/.p2t2c/skills/core/SKILL.md" && -f "$target/.p2t2c/skills/sot-authoring/SKILL.md" && -f "$target/.p2t2c/skills/r2-decision/SKILL.md" && -f "$target/.p2t2c/skills/spec-verify/SKILL.md" && -f "$target/.p2t2c/skills/handoff/SKILL.md" ]] \
+    || fail "new install omitted one or more modern core skills"
   [[ -f "$target/docs/proposals/README.md" && -f "$target/docs/specs/README.md" && -f "$target/docs/reference/archive/README.md" ]] \
     || fail "new install omitted the core document roots"
   [[ ! -d "$target/docs/change_packs" && ! -d "$target/docs/closure" && ! -d "$target/docs/adr" && ! -d "$target/specs" ]] \
@@ -1931,7 +1932,7 @@ run_upgrade_013_contract() {
     fail "$rel 0.13.0 long-hop upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "upgrade did not install 0.18.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.19.0" ]] || fail "upgrade did not install 0.19.0"
   [[ -f "$target/.p2t2c/managed-files.txt" ]] || fail "upgrade omitted managed-files.txt"
   [[ -f "$target/.p2t2c/bin/p2t2c_run.sh" ]] || fail "upgrade omitted evidence runner"
   [[ -x "$target/.p2t2c/bin/p2t2c" ]] || fail "upgrade omitted the context/verify dispatcher"
@@ -2017,7 +2018,7 @@ run_upgrade_014_contract() {
     fail "$rel frozen 0.14.0 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "$rel direct upgrade did not install 0.18.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.19.0" ]] || fail "$rel direct upgrade did not install 0.19.0"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel direct upgrade rewrote project configuration"
   [[ "$(sha256_file "$target/docs/sot/product/HISTORICAL_014.md")" == "$truth_before" ]] || fail "$rel direct upgrade rewrote project Truth"
   [[ "$(sha256_file "$target/docs/change_packs/CPK-20260710-historical-v2.md")" == "$v2_before" ]] || fail "$rel direct upgrade rewrote historical v2 CPK"
@@ -2097,7 +2098,7 @@ run_upgrade_0141_contract() {
     fail "$rel frozen 0.14.1 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "$rel 0.14.1 upgrade did not install 0.18.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.19.0" ]] || fail "$rel 0.14.1 upgrade did not install 0.19.0"
   [[ -f "$target/.p2t2c/lib/P2T2C/Documents.pm" && -f "$target/.p2t2c/schemas/proposal-v1.schema.json" ]] \
     || fail "$rel 0.14.1 upgrade omitted core document assets"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel 0.14.1 upgrade rewrote project configuration"

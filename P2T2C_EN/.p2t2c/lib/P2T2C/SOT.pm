@@ -415,6 +415,9 @@ sub parse_manifest {
             invariant_ids => [],
             kind          => 'prose',
             topics        => [],
+            applies_to    => [],
+            aliases       => [],
+            verify        => [],
             has_kind      => 0,
         );
         $entry{sha256}        = $1 if $block =~ /^\s+sha256:\s*"([^"]*)"\s*$/m;
@@ -425,7 +428,10 @@ sub parse_manifest {
             $entry{kind}     = yaml_unquote($1);
             $entry{has_kind} = 1;
         }
-        $entry{topics} = parse_inline_string_list($1) if $block =~ /^\s+topics:\s*(\[[^\n]*\])\s*$/m;
+        $entry{topics}     = parse_inline_string_list($1) if $block =~ /^\s+topics:\s*(\[[^\n]*\])\s*$/m;
+        $entry{applies_to} = parse_inline_string_list($1) if $block =~ /^\s+applies_to:\s*(\[[^\n]*\])\s*$/m;
+        $entry{aliases}    = parse_inline_string_list($1) if $block =~ /^\s+aliases:\s*(\[[^\n]*\])\s*$/m;
+        $entry{verify}     = parse_inline_string_list($1) if $block =~ /^\s+verify:\s*(\[[^\n]*\])\s*$/m;
         push @{ $meta{entries} }, \%entry;
         $meta{by_path}{$path} = \%entry;
     }
@@ -599,6 +605,25 @@ sub est_tokens {
     return int($cjk * 1.1 + $non * 0.28);
 }
 
+sub cjk_bigrams {
+    my ($token) = @_;
+    my @grams;
+    my %seen;
+    while ($token =~ /([\x{4E00}-\x{9FFF}]{2,})/g) {
+        my $run = $1;
+        my $len = length($run);
+        if ($len == 2) {
+            push @grams, $run if !$seen{$run}++;
+        } else {
+            for my $i (0 .. $len - 2) {
+                my $g = substr($run, $i, 2);
+                push @grams, $g if !$seen{$g}++;
+            }
+        }
+    }
+    return @grams;
+}
+
 sub search_sot {
     my ($root, $query, %opts) = @_;
     my $limit = $opts{limit} // 30;
@@ -613,7 +638,8 @@ sub search_sot {
     for my $rel (@{ $idx->{files} }) {
         my $mentry = $m ? $m->{by_path}{$rel} : undef;
         next if is_exact_resource($rel, $mentry);
-        my $topics_lc = lc(join(' ', @{ ($mentry && $mentry->{topics}) || [] }));
+        my $topics_lc  = lc(join(' ', @{ ($mentry && $mentry->{topics})  || [] }));
+        my $aliases_lc = lc(join(' ', @{ ($mentry && $mentry->{aliases}) || [] }));
         for my $u (@{ $idx->{file_units}{$rel} }) {
             my $title_lc = lc($u->{title});
             my $body_lc  = lc($u->{text});
@@ -621,13 +647,15 @@ sub search_sot {
             my $ok = 1;
             for my $t (@terms) {
                 my $in_title = index($title_lc, $t) >= 0;
+                my $in_alias = index($aliases_lc, $t) >= 0;
                 my $in_topic = index($topics_lc, $t) >= 0;
                 my $in_body  = index($body_lc, $t) >= 0;
-                if (!$in_title && !$in_topic && !$in_body) {
+                if (!$in_title && !$in_alias && !$in_topic && !$in_body) {
                     $ok = 0;
                     last;
                 }
                 $score += 10 if $in_title;
+                $score += 8  if $in_alias;
                 $score += 3  if $in_topic;
                 if ($in_body) {
                     my $cnt = 0;
@@ -642,15 +670,73 @@ sub search_sot {
             }
             next if !$ok;
             push @hits, {
-                score => $score,
-                id    => $u->{id} // '-',
-                title => $u->{title},
-                path  => $rel,
-                line  => $u->{line},
-                chars => $u->{chars},
+                score      => $score,
+                match_mode => 'exact',
+                id         => $u->{id} // '-',
+                title      => $u->{title},
+                path       => $rel,
+                line       => $u->{line},
+                chars      => $u->{chars},
             };
         }
     }
+
+    my $match_mode = 'exact';
+    # Fuzzy/CJK-bigram fallback when exact AND matching yields no hits
+    if (!@hits) {
+        my @subtokens;
+        my %seen_sub;
+        my $has_cjk_expansion = 0;
+        for my $t (@terms) {
+            my @bg = cjk_bigrams($t);
+            if (@bg && length($t) >= 3) {
+                $has_cjk_expansion = 1;
+                for my $g (@bg) { push @subtokens, $g if !$seen_sub{$g}++ }
+            }
+            push @subtokens, $t if !$seen_sub{$t}++;
+        }
+        # Fall back only for CJK bigram expansion or 3+ word natural queries (prevents 1-of-2 false positives)
+        if ($has_cjk_expansion || @terms >= 3) {
+            my $min_matched = $has_cjk_expansion ? 2 : int((scalar(@terms) * 3 + 4) / 5);
+            $min_matched = 2 if $min_matched < 2;
+            $min_matched = scalar(@subtokens) if $min_matched > scalar(@subtokens);
+            for my $rel (@{ $idx->{files} }) {
+                my $mentry = $m ? $m->{by_path}{$rel} : undef;
+                next if is_exact_resource($rel, $mentry);
+                my $topics_lc  = lc(join(' ', @{ ($mentry && $mentry->{topics})  || [] }));
+                my $aliases_lc = lc(join(' ', @{ ($mentry && $mentry->{aliases}) || [] }));
+                for my $u (@{ $idx->{file_units}{$rel} }) {
+                    my $title_lc = lc($u->{title});
+                    my $body_lc  = lc($u->{text});
+                    my ($score, $matched) = (0, 0);
+                    for my $t (@subtokens) {
+                        my $in_title = index($title_lc, $t) >= 0;
+                        my $in_alias = index($aliases_lc, $t) >= 0;
+                        my $in_topic = index($topics_lc, $t) >= 0;
+                        my $in_body  = index($body_lc, $t) >= 0;
+                        next if !$in_title && !$in_alias && !$in_topic && !$in_body;
+                        $matched++;
+                        $score += 6 if $in_title;
+                        $score += 5 if $in_alias;
+                        $score += 2 if $in_topic;
+                        $score += 1 if $in_body;
+                    }
+                    next if $matched < $min_matched;
+                    push @hits, {
+                        score      => $score,
+                        match_mode => 'fuzzy',
+                        id         => $u->{id} // '-',
+                        title      => $u->{title},
+                        path       => $rel,
+                        line       => $u->{line},
+                        chars      => $u->{chars},
+                    };
+                }
+            }
+            $match_mode = 'fuzzy' if @hits;
+        }
+    }
+
     @hits = sort { $b->{score} <=> $a->{score} || $a->{path} cmp $b->{path} || $a->{line} <=> $b->{line} } @hits;
     my $total = scalar(@hits);
     @hits = @hits[0 .. $limit - 1] if $total > $limit;
@@ -658,6 +744,7 @@ sub search_sot {
         schema_version => 1,
         action         => 'search',
         query          => $query,
+        match_mode     => $match_mode,
         total_matches  => $total,
         matches        => \@hits,
     };
@@ -877,6 +964,9 @@ sub render_manifest_entry {
     $out .= "    invariant_ids: " . $fmt_list->($e->{invariant_ids}) . "\n" if @{ $e->{invariant_ids} };
     $out .= "    kind: " . yaml_quote($e->{kind}) . "\n" if ($e->{kind} // 'prose') eq 'exact_resource';
     $out .= "    topics: " . $fmt_list->($e->{topics}) . "\n";
+    $out .= "    applies_to: " . $fmt_list->($e->{applies_to}) . "\n" if @{ $e->{applies_to} || [] };
+    $out .= "    aliases: " . $fmt_list->($e->{aliases}) . "\n" if @{ $e->{aliases} || [] };
+    $out .= "    verify: " . $fmt_list->($e->{verify}) . "\n" if @{ $e->{verify} || [] };
     return $out;
 }
 
@@ -939,6 +1029,9 @@ sub refresh_manifest {
             invariant_ids => $defs->{invariants},
             kind          => $kind,
             topics        => $topics,
+            applies_to    => $old->{applies_to} || [],
+            aliases       => $old->{aliases}    || [],
+            verify        => $old->{verify}     || [],
         };
     }
 
@@ -957,6 +1050,9 @@ sub refresh_manifest {
             invariant_ids => $defs->{invariants},
             kind          => $kind,
             topics        => [ default_topic_for($rel, $text) ],
+            applies_to    => [],
+            aliases       => [],
+            verify        => [],
         };
     }
 
@@ -1307,6 +1403,528 @@ sub sync_sot {
         index          => $idx_res,
         errors         => $core_errors,
         warnings       => $core_warnings,
+    };
+}
+
+sub glob_to_regex {
+    my ($pat) = @_;
+    $pat //= '';
+    $pat =~ s{\A\./}{};
+    fail("unsafe applies_to pattern: $pat") if $pat eq '' || length($pat) > 512
+        || $pat =~ m{\A/|(?:\A|/)\.\.(?:/|\z)|//|[\x00-\x1f\x7f]};
+    $pat .= '**' if $pat =~ m{/\z};
+    my $re = '';
+    my $len = length($pat);
+    my $i = 0;
+    while ($i < $len) {
+        if (substr($pat, $i, 3) eq '**/') {
+            $re .= '(?:.+/)?';
+            $i += 3;
+        } elsif (substr($pat, $i) eq '/**') {
+            $re .= '(?:/.*)?';
+            $i += 3;
+        } elsif (substr($pat, $i, 2) eq '**') {
+            $re .= '.*';
+            $i += 2;
+        } else {
+            my $c = substr($pat, $i, 1);
+            if ($c eq '*') {
+                $re .= '[^/]*';
+            } elsif ($c eq '?') {
+                $re .= '[^/]';
+            } else {
+                $re .= quotemeta($c);
+            }
+            $i += 1;
+        }
+    }
+    return qr/\A$re\z/;
+}
+
+sub is_global_glob {
+    my ($pat) = @_;
+    $pat //= '';
+    $pat =~ s{\A\./}{};
+    return ($pat eq '**' || $pat eq '**/*') ? 1 : 0;
+}
+
+sub glob_match {
+    my ($pat, $path) = @_;
+    $path //= '';
+    $path =~ s{\A\./}{};
+    my $re = glob_to_regex($pat);
+    return ($path =~ $re) ? 1 : 0;
+}
+
+sub run_git_lines {
+    my ($root, @args) = @_;
+    my $pid = open(my $fh, '-|');
+    fail("cannot fork git") if !defined $pid;
+    if ($pid == 0) {
+        chdir($root) or exit 127;
+        open STDERR, '>', '/dev/null';
+        exec('git', @args);
+        exit 127;
+    }
+    binmode $fh;
+    my @lines;
+    while (my $line = <$fh>) {
+        $line =~ s/[\r\n]+\z//;
+        push @lines, decode_utf8_safe($line) if length($line);
+    }
+    close $fh;
+    my $code = $? >> 8;
+    return ($code == 0, \@lines);
+}
+
+sub collect_target_paths {
+    my ($root, $explicit_paths, %opts) = @_;
+    my (@raw, $source);
+    if (ref($explicit_paths) eq 'ARRAY' && @$explicit_paths) {
+        @raw = @$explicit_paths;
+        $source = 'args';
+    } elsif ($opts{staged}) {
+        my ($ok, $lines) = run_git_lines($root, 'diff', '--cached', '--name-only', '--diff-filter=ACMRTUXB');
+        fail("git diff --cached failed (is this a git repository?)") if !$ok;
+        @raw = @$lines;
+        $source = 'staged';
+    } elsif (defined($opts{base}) && $opts{base} ne '') {
+        my $base = $opts{base};
+        fail("unsafe git base ref: $base") if $base !~ /\A[A-Za-z0-9._\/^~\@{}-]+\z/ || $base =~ /\A-/;
+        my ($ok, $lines) = run_git_lines($root, 'diff', '--name-only', '--diff-filter=ACMRTUXB', "$base...HEAD");
+        if (!$ok) {
+            ($ok, $lines) = run_git_lines($root, 'diff', '--name-only', '--diff-filter=ACMRTUXB', $base);
+            fail("git diff against base '$base' failed") if !$ok;
+        }
+        @raw = @$lines;
+        my ($ok_wt, $wt) = run_git_lines($root, 'diff', '--name-only', '--diff-filter=ACMRTUXB');
+        push @raw, @$wt if $ok_wt;
+        $source = "base:$base";
+    } else {
+        my ($ok_diff, $d1) = run_git_lines($root, 'diff', '--name-only', '--diff-filter=ACMRTUXB', 'HEAD');
+        if (!$ok_diff) {
+            ($ok_diff, $d1) = run_git_lines($root, 'diff', '--name-only', '--diff-filter=ACMRTUXB');
+        }
+        my ($ok_staged, $d2) = run_git_lines($root, 'diff', '--cached', '--name-only', '--diff-filter=ACMRTUXB');
+        my ($ok_untracked, $d3) = run_git_lines($root, 'ls-files', '--others', '--exclude-standard');
+        fail("cannot determine changed paths; pass explicit paths or run inside a git repository")
+            if !$ok_diff && !$ok_staged && !$ok_untracked;
+        push @raw, @{$d1 || []}, @{$d2 || []}, @{$d3 || []};
+        $source = 'working_tree';
+    }
+
+    my (%seen, @clean);
+    for my $p (@raw) {
+        $p = decode_utf8_safe($p) if !utf8::is_utf8($p);
+        $p =~ s{\A\./}{};
+        $p =~ s{\A/+}{};
+        next if $p eq '';
+        fail("unsafe target path: $p") if $p =~ m{(?:\A|/)\.\.(?:/|\z)|//|[\x00-\x1f\x7f]};
+        push @clean, $p if !$seen{$p}++;
+    }
+    @clean = sort @clean;
+    return (\@clean, $source);
+}
+
+sub impacted_sot {
+    my ($root, $explicit_paths, %opts) = @_;
+    my $with_clauses = $opts{with_clauses} ? 1 : 0;
+    my $max_chars = $opts{max_chars};
+    if (defined $max_chars) {
+        fail("max-chars must be a positive integer") if $max_chars !~ /\A[1-9][0-9]*\z/;
+    } else {
+        $max_chars = 24000;
+    }
+
+    my ($paths, $source) = collect_target_paths($root, $explicit_paths, staged => $opts{staged}, base => $opts{base});
+    my $idx = build_index($root);
+    my $m = $idx->{manifest} or fail("missing docs/sot/manifest.yaml");
+
+    my (%domain_mapped_path, @matched_docs, @invariants, @rules, @verify_cmds);
+    my (%inv_seen, %rule_seen, %verify_seen);
+
+    for my $entry (@{ $m->{entries} }) {
+        my $rel = $entry->{path};
+        next if !exists $idx->{file_text}{$rel};
+        my $patterns = $entry->{applies_to} || [];
+        next if !@$patterns;
+
+        my (@domain_hits, @global_hits);
+        my (%dseen, %gseen);
+        for my $p (@$paths) {
+            for my $pat (@$patterns) {
+                next if !glob_match($pat, $p);
+                if (is_global_glob($pat)) {
+                    push @global_hits, $p if !$gseen{$p}++;
+                } else {
+                    push @domain_hits, $p if !$dseen{$p}++;
+                    $domain_mapped_path{$p} = 1;
+                }
+            }
+        }
+        next if !@domain_hits && !@global_hits;
+
+        my $scope = @domain_hits ? 'domain' : 'global';
+        my @matched_paths = @domain_hits ? @domain_hits : @global_hits;
+        push @matched_docs, {
+            path          => $rel,
+            scope         => $scope,
+            matched_paths => \@matched_paths,
+            invariant_ids => $entry->{invariant_ids} || [],
+            rule_ids      => $entry->{rule_ids}      || [],
+            decision_ids  => $entry->{decision_ids}  || [],
+            verify        => $entry->{verify}        || [],
+            chars         => length($idx->{file_text}{$rel}),
+        };
+
+        for my $cmd (@{ $entry->{verify} || [] }) {
+            push @verify_cmds, $cmd if !$verify_seen{$cmd}++;
+        }
+        for my $u (@{ $idx->{file_units}{$rel} || [] }) {
+            next if !defined $u->{id};
+            if ($u->{kind} eq 'invariant' && !$inv_seen{$u->{id}}++) {
+                push @invariants, {
+                    id    => $u->{id},
+                    path  => $rel,
+                    line  => $u->{line},
+                    chars => $u->{chars},
+                    title => $u->{title},
+                    scope => $scope,
+                };
+            } elsif ($u->{kind} eq 'rule' && !$rule_seen{$u->{id}}++) {
+                push @rules, {
+                    id    => $u->{id},
+                    path  => $rel,
+                    line  => $u->{line},
+                    chars => $u->{chars},
+                    title => $u->{title},
+                    scope => $scope,
+                };
+            }
+        }
+    }
+
+    my @unmapped = grep { !$domain_mapped_path{$_} && $_ !~ m{\Adocs/sot/} } @$paths;
+
+    my (@clauses, @truncated);
+    if ($with_clauses) {
+        my $used = 0;
+        my %emitted;
+        # Prioritize invariants first, then domain rules
+        my @order = (
+            (map { [$_->{id}, 'invariant'] } @invariants),
+            (map { [$_->{id}, 'rule'] }      @rules),
+        );
+        for my $pair (@order) {
+            my ($id) = @$pair;
+            next if $emitted{$id};
+            my $found = $idx->{by_id}{$id} || [];
+            next if @$found != 1;
+            my $u = $found->[0];
+            if ($used > 0 && ($used + $u->{chars}) > $max_chars) {
+                push @truncated, { id => $id, path => $u->{path}, line => $u->{line}, chars => $u->{chars} };
+                next;
+            }
+            $emitted{$id} = 1;
+            $used += $u->{chars};
+            push @clauses, {
+                id    => $id,
+                kind  => $u->{kind},
+                path  => $u->{path},
+                line  => $u->{line},
+                chars => $u->{chars},
+                title => $u->{title},
+                text  => $u->{text},
+            };
+        }
+    }
+
+    return {
+        schema_version    => 1,
+        action            => 'impacted',
+        source            => $source,
+        input_paths       => $paths,
+        matched_documents => \@matched_docs,
+        invariants        => \@invariants,
+        rules             => \@rules,
+        verify_commands   => \@verify_cmds,
+        unmapped_paths    => \@unmapped,
+        $with_clauses ? (clauses => \@clauses, truncated_clauses => \@truncated) : (),
+    };
+}
+
+sub drift_sot {
+    my ($root, $explicit_paths, %opts) = @_;
+    my ($paths, $source) = collect_target_paths($root, $explicit_paths, staged => $opts{staged}, base => $opts{base});
+    my $idx = build_index($root);
+    my $m = $idx->{manifest} or fail("missing docs/sot/manifest.yaml");
+
+    my (%changed_sot, @changed_sot_list, @changed_code);
+    for my $p (@$paths) {
+        if ($p =~ m{\Adocs/sot/.*\.md\z} && !is_cold_history($p)) {
+            $changed_sot{$p} = 1;
+            push @changed_sot_list, $p;
+        } else {
+            push @changed_code, $p;
+        }
+    }
+
+    my @review_domains;
+    for my $entry (@{ $m->{entries} }) {
+        my $rel = $entry->{path};
+        next if !exists $idx->{file_text}{$rel};
+        my @domain_pats = grep { !is_global_glob($_) } @{ $entry->{applies_to} || [] };
+        next if !@domain_pats;
+        my @hits;
+        my %hseen;
+        for my $cp (@changed_code) {
+            for my $pat (@domain_pats) {
+                if (glob_match($pat, $cp)) {
+                    push @hits, $cp if !$hseen{$cp}++;
+                    last;
+                }
+            }
+        }
+        next if !@hits;
+        my $sot_updated = $changed_sot{$rel} ? 1 : 0;
+        if (!$sot_updated) {
+            push @review_domains, {
+                sot_path      => $rel,
+                matched_paths => \@hits,
+                rule_ids      => $entry->{rule_ids}      || [],
+                invariant_ids => $entry->{invariant_ids} || [],
+                verify        => $entry->{verify}        || [],
+                sot_updated   => $JSON->false,
+            };
+        }
+    }
+
+    # Scan changed non-SOT text files for dangling code-to-SOT back-references
+    my @dangling_code_refs;
+    for my $cp (@changed_code) {
+        next if $cp =~ m{\A(?:\.p2t2c|docs/reference/archive|docs/sot/_history)/};
+        my $full = "$root/$cp";
+        next if !-f $full || -l $full;
+        my @st = lstat($full);
+        next if !@st || !S_ISREG($st[2]) || $st[7] > 524288;
+        my $bytes = eval { read_bytes_safe($root, $cp, 'changed file') };
+        next if $@ || !defined $bytes || index($bytes, "\0") >= 0;
+        my $text = decode_utf8_safe($bytes);
+        $text =~ s/\r\n/\n/g;
+        my @lines = split /\n/, $text, -1;
+        my %seen_in_file;
+        for my $i (0 .. $#lines) {
+            my $line = strip_cold_history_links($lines[$i]);
+            while ($line =~ /(?<![A-Za-z0-9_\/-])($ANY_ID_RE)(?![A-Za-z0-9_-])/g) {
+                my $ref = $1;
+                next if exists $idx->{by_id}{$ref};
+                next if $seen_in_file{"$ref:$i"}++;
+                push @dangling_code_refs, {
+                    path => $cp,
+                    line => $i + 1,
+                    id   => $ref,
+                };
+            }
+        }
+    }
+
+    my $state = @dangling_code_refs ? 'failed' : (@review_domains ? 'review_needed' : 'clean');
+    return {
+        schema_version           => 1,
+        action                   => 'drift',
+        source                   => $source,
+        state                    => $state,
+        changed_sot_files        => \@changed_sot_list,
+        changed_code_files       => \@changed_code,
+        review_domains           => \@review_domains,
+        dangling_code_references => \@dangling_code_refs,
+    };
+}
+
+sub retire_clause {
+    my ($root, $id, %opts) = @_;
+    fail("retire requires a valid RULE/DEC/INV ID") if !defined($id) || $id !~ /\A$ANY_ID_RE\z/;
+    my $to = $opts{to};
+    fail("retire requires --to docs/sot/_history/...md") if !defined($to) || $to eq '';
+    $to =~ s{\A\./}{};
+    fail("retire target must be under docs/sot/_history/ and end with .md: $to")
+        if $to !~ m{\Adocs/sot/_history/[A-Za-z0-9._/-]+\.md\z} || $to =~ m{(?:\A|/)\.\.(?:/|\z)|//};
+    my $apply = $opts{apply} ? 1 : 0;
+    my $replaced_by = $opts{replaced_by};
+
+    my $idx = build_index($root);
+    my $found = $idx->{by_id}{$id} || [];
+    fail("expected one active definition of $id; found " . scalar(@$found)) if @$found != 1;
+    my $unit = $found->[0];
+    my $src_rel = $unit->{path};
+
+    if (defined($replaced_by) && $replaced_by ne '') {
+        fail("replaced-by must be a valid RULE/DEC/INV ID") if $replaced_by !~ /\A$ANY_ID_RE\z/;
+        fail("replaced-by cannot equal the retired ID $id") if $replaced_by eq $id;
+        my $rep = $idx->{by_id}{$replaced_by} || [];
+        fail("replacement ID is not an active definition: $replaced_by") if @$rep != 1;
+    }
+
+    # Find exact line range of this clause (including descendant sub-units) in src_rel
+    my $src_text = $idx->{file_text}{$src_rel};
+    $src_text =~ s/\r\n/\n/g;
+    my @lines = split /\n/, $src_text, -1;
+    my $units = $idx->{file_units}{$src_rel};
+    my $by_order = $idx->{unit_by_order}{$src_rel};
+
+    my $start_idx = $unit->{line} - 1;
+    my $anchor_idx = $start_idx;
+    while ($anchor_idx > 0) {
+        my $prev = $lines[$anchor_idx - 1];
+        if ($prev =~ /^\s*$/) {
+            last if $anchor_idx - 2 < 0 || $lines[$anchor_idx - 2] !~ /^\s*<a\s+id="\Q$id\E"\s*>\s*<\/a>\s*$/i;
+            $anchor_idx--;
+        } elsif ($prev =~ /^\s*<a\s+id="\Q$id\E"\s*>\s*<\/a>\s*$/i) {
+            $anchor_idx--;
+        } else {
+            last;
+        }
+    }
+
+    my $next_unit;
+    for my $u (@$units) {
+        next if $u->{order} <= $unit->{order};
+        my $is_desc = 0;
+        my $par = $u->{parent};
+        while (defined $par) {
+            if ($par == $unit->{order}) { $is_desc = 1; last }
+            $par = $by_order->{$par} ? $by_order->{$par}{parent} : undef;
+        }
+        next if $is_desc;
+        $next_unit = $u;
+        last;
+    }
+
+    my $end_idx = $next_unit ? ($next_unit->{line} - 2) : $#lines;
+    if ($next_unit) {
+        # Preserve any trailing anchor lines belonging to the next unit
+        while ($end_idx >= $start_idx) {
+            if ($lines[$end_idx] =~ /^\s*$/) {
+                $end_idx--;
+            } elsif ($lines[$end_idx] =~ /^\s*<a\s+id="[^"]+"\s*>\s*<\/a>\s*$/i) {
+                $end_idx--;
+            } else {
+                last;
+            }
+        }
+    } else {
+        $end_idx-- while $end_idx >= $start_idx && $lines[$end_idx] =~ /^\s*$/;
+    }
+
+    my $retired_block = join("\n", @lines[$start_idx .. $end_idx]);
+    $retired_block =~ s/\s+\z//;
+
+    # Scan ALL active SOT files (outside the retired block itself) for bare references to $id
+    my @active_refs;
+    for my $rel (@{ $idx->{files} }) {
+        my $text = $idx->{file_text}{$rel};
+        my $plines = prose_lines($text);
+        for my $pair (@$plines) {
+            my ($lineno, $line) = @$pair;
+            next if $rel eq $src_rel && $lineno >= ($anchor_idx + 1) && $lineno <= ($end_idx + 1);
+            my $clean = strip_cold_history_links($line);
+            $clean =~ s{<a\s+id="[^"]+"\s*>\s*</a>}{}gi;
+            if ($clean =~ /(?<![A-Za-z0-9_\/-])\Q$id\E(?![A-Za-z0-9_-])/) {
+                push @active_refs, {
+                    path    => $rel,
+                    line    => $lineno,
+                    snippet => substr($line, 0, 160),
+                };
+            }
+        }
+    }
+
+    if (@active_refs) {
+        return {
+            schema_version    => 1,
+            action            => 'retire',
+            id                => $id,
+            state             => 'blocked_by_references',
+            applied           => $JSON->false,
+            source_path       => $src_rel,
+            source_line       => $unit->{line},
+            target_history    => $to,
+            replaced_by       => $replaced_by,
+            clause_chars      => length($retired_block),
+            active_references => \@active_refs,
+        };
+    }
+
+    if (!$apply) {
+        return {
+            schema_version    => 1,
+            action            => 'retire',
+            id                => $id,
+            state             => 'dry_run',
+            applied           => $JSON->false,
+            source_path       => $src_rel,
+            source_line       => $unit->{line},
+            target_history    => $to,
+            replaced_by       => $replaced_by,
+            clause_chars      => length($retired_block),
+            active_references => [],
+        };
+    }
+
+    # Build history entry and append atomically to docs/sot/_history/...md
+    my @t = gmtime();
+    my $date = sprintf('%04d-%02d-%02d', $t[5] + 1900, $t[4] + 1, $t[3]);
+    my $meta = "Retired: $date | Source: `$src_rel`";
+    $meta .= " | Replaced-by: `$replaced_by`" if defined($replaced_by) && $replaced_by ne '';
+
+    my @block_lines = split /\n/, $retired_block, -1;
+    my $heading_line = shift @block_lines;
+    my $body_rest = join("\n", @block_lines);
+    $body_rest =~ s/\A\n+//;
+    my $archive_entry = "<a id=\"$id\"></a>\n\n$heading_line\n\nStatus: Superseded\n$meta\n";
+    $archive_entry .= "\n$body_rest\n" if $body_rest ne '';
+
+    my $hist_content;
+    if (-f "$root/$to") {
+        $hist_content = decode_utf8_safe(read_bytes_safe($root, $to, 'cold history'));
+        $hist_content =~ s/\r\n/\n/g;
+        $hist_content =~ s/\s+\z/\n\n/;
+        $hist_content .= $archive_entry;
+    } else {
+        my $h_title = basename($to, '.md');
+        $hist_content = "# $h_title\n\nCold history archive. Do not load by default.\n\n$archive_entry";
+    }
+    write_bytes_atomic($root, $to, encode('UTF-8', $hist_content), 'cold history');
+
+    # Remove retired block cleanly from active source file
+    my @before_slice = $anchor_idx > 0 ? @lines[0 .. $anchor_idx - 1] : ();
+    my @after_slice  = ($end_idx + 1 <= $#lines) ? @lines[$end_idx + 1 .. $#lines] : ();
+    pop @before_slice while @before_slice && $before_slice[-1] =~ /^\s*$/;
+    shift @after_slice while @after_slice && $after_slice[0] =~ /^\s*$/;
+    my $new_src;
+    if (@before_slice && @after_slice) {
+        $new_src = join("\n", @before_slice) . "\n\n" . join("\n", @after_slice) . "\n";
+    } elsif (@before_slice) {
+        $new_src = join("\n", @before_slice) . "\n";
+    } else {
+        $new_src = join("\n", @after_slice) . "\n";
+    }
+    write_bytes_atomic($root, $src_rel, encode('UTF-8', $new_src), 'SOT document');
+
+    my $sync_res = sync_sot($root);
+    return {
+        schema_version    => 1,
+        action            => 'retire',
+        id                => $id,
+        state             => 'retired',
+        applied           => $JSON->true,
+        source_path       => $src_rel,
+        source_line       => $unit->{line},
+        target_history    => $to,
+        replaced_by       => $replaced_by,
+        clause_chars      => length($retired_block),
+        active_references => [],
+        sync              => $sync_res,
     };
 }
 

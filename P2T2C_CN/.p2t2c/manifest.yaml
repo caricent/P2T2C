@@ -1,4 +1,4 @@
-version: "0.18.0"
+version: "0.19.0"
 workflow: "P2T2C Core Workflow"
 upgrade_model: "ai_readable_safe_upgrade"
 language: "zh-CN"

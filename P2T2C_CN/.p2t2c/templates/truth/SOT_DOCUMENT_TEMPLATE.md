@@ -23,7 +23,8 @@ Owner: {维护角色}
 | 当前 | {现行权威行为} |
 | 历史兼容（如有） | {仍生效的最小兼容边界} |
 
-验收：{可验证不变量、关键反例或测试规范条款引用。}
+- **关键反例（Counter-example）**：{明确指出什么输入/状态必须拒绝、回滚或走降级路径，防大模型漏边界。}
+- **验收锚点**：{可验证不变量、对应测试文件/命令或契约断言路径。}
 
 ## DEC-{AREA}-001：必要的长期决定
 
@@ -35,6 +36,7 @@ Date: YYYY-MM-DD
 
 架构与写作要点：
 - **单域单点**：一项语义只在一个主域定义，其他域引用完整 ID。
-- **原位收敛**：演进原地更新；失效内容提取仍有效约束后迁入 `docs/sot/_history/<domain>/`，活跃正文不留 `Status: Superseded`、`Partially superseded` 或叠罗汉补丁横幅。
+- **代码影响面绑定**：在 `docs/sot/manifest.yaml` 对应条目按需维护 `applies_to`（代码路径 glob，全局规则用 `["**"]`）、`aliases`（业务/中文检索别名）与 `verify`（推荐验证命令），供 `p2t2c sot impacted` / `drift` / `search` 使用。
+- **原位收敛与无损冷迁**：演进原地更新；失效条款提取有效义务后用 `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply` 冷迁，活跃正文不留 `Status: Superseded`、`Partially superseded` 或叠罗汉补丁横幅。
 - **物理分层**：大体积字典/Token/Prompt 精确资源拆至 `*_RESOURCES.md`（在 `manifest.yaml` 标 `kind: "exact_resource"`）；单个活跃散文正文建议控制在 25,000 字符以内，超限时按子主题拆分。
 - **禁入项**：一次性试跑/费用流水、临时工具调用 ID、单次执行日志、完整测试脚本断言清单不进入活跃 SOT。

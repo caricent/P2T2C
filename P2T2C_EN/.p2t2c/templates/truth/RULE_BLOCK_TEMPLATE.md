@@ -1,18 +1,19 @@
-# Rule Block Writing Guidance
+# Rule Block Authoring Guide
 
 ```text
-## RULE-{AREA}-001: Rule title
-Scope: {Module, version, or condition; omit when the heading is sufficient}
-Depends on: {Specific RULE-/INV-/DEC- references; omit when absent}
+## RULE-{AREA}-001: Rule Name
+Scope: {Module, version, or trigger condition; omit when obvious from heading}
+Depends on: {Specific RULE-/INV-/DEC- references; omit if none}
 
-- Rule first, explanation second: use MUST / MUST NOT / SHOULD / MAY for triggers, obligations, boundaries, and exceptions.
-- Prefer compact tables for states, versions, and thresholds instead of dense repetitive prose.
+- Rule first, rationale second: use MUST / MUST NOT / SHOULD / MAY to specify trigger, obligation, boundaries, and exceptions.
+- Use compact tables for multi-state, multi-version, or threshold mappings instead of repetitive prose.
+- Counter-example: {Critical boundary input that must reject, roll back, or fail closed}
 
-Validation: {Verifiable invariant, key counterexample, or existing acceptance clause reference.}
+Acceptance: {Verifiable invariant, test path/command anchor, or acceptance clause reference.}
 ```
 
-Guidance:
-- Express one coherent topic with a stable unique ID (multi-segment IDs such as `RULE-AREA-118-001` are supported).
-- Current active clauses may omit `Status: Active`; centralize repeated guard boilerplate in file or domain `INV-*` blocks.
-- Revise in place; never stack amendment banners or retain `Status: Superseded` / `Partially superseded`.
-- Keep durable rationale in concise `DEC-*` blocks and executable requirements in `RULE-*`. Never drop active exceptions for brevity, and do not require Rule IDs on every code line or task.
+Guidelines:
+- One rule captures one complete topic with a stable unique ID (multi-segment IDs like `RULE-AREA-118-001` are natively supported).
+- Current rules may omit `Status: Active`; centralize shared guards in top-of-file `INV-*` blocks rather than repeating boilerplate.
+- Revise in place with no stacked amendment banners or `Status: Superseded` / `Partially superseded`; retire obsolete clauses losslessly with `p2t2c sot retire`.
+- Put durable trade-offs in concise `DEC-*` and executable constraints in `RULE-*`; never drop active exceptions while simplifying, and do not mandate per-line code Rule tags.

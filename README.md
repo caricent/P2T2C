@@ -1,8 +1,8 @@
 # P2T2C Release Selector
 
-P2T2C means **Proposal-to-Truth-to-Code**. This release ships **0.18.0**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
+P2T2C means **Proposal-to-Truth-to-Code**. This release ships **0.19.0**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
 
-Version 0.18.0 streamlines routine delivery and eliminates fresh-install config split-brain: introduces `R1-Direct` (zero workflow files for clear, reversible single-session R1), promotes compact v2 to `stable` with lightweight R2 and multi-file `truth_refs` support, adds transactional `p2t2c bind-truth`, seeds a pure core `.p2t2c/project_config.yaml`, and adds single-step `p2t2c sot sync` plus budgeted `p2t2c sot read --with-deps`.
+Version 0.19.0 strengthens contract discovery and real verification on top of the low-overhead 0.18 core: adds code-to-SOT `applies_to`/`aliases`/`verify` bindings in `docs/sot/manifest.yaml`, deterministic `p2t2c sot impacted` and `p2t2c sot drift` checks, alias and CJK-aware `p2t2c sot search`, lossless `p2t2c sot retire` cold retirement, four on-demand modern core skills (`sot-authoring`, `r2-decision`, `spec-verify`, `handoff`), and Harness `PostToolUse` / Git Hook / CI recipes.
 
 Clear single-session R1 needs no workflow file (`R1-Direct`); tracked R1 and lightweight R2 prefer compact v2 with one SP; architectural R1 and major R2 retain standard v1 with SP, design.md, and tasks.md. Existing work is not converted; `create` without an explicit shape retains standard compatibility.
 

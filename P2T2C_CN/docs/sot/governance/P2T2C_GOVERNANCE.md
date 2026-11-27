@@ -186,9 +186,9 @@ compact 的正文可用段落、清单或现有项目表格；除稳定 front ma
 
 Status: Active
 
-入口提供版本、工作身份、权威位置和必要边界；模型按 SOT 规模自适应读取：总活跃正文 < 30KB 或命中领域文件 < 15KB 时可直接整读适用原文（兼顾缓存复用与完整性）；规模增大后通过派生索引及原生工具 `p2t2c sot search|outline|read --compact --with-deps` 精准取条款、同文件 `INV-*` 与核心依赖（默认按字符预算保护上下文）。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口、整份 `manifest.yaml` 或整份超大文件的默认要求。
+入口提供版本、工作身份、权威位置和必要边界；模型按 SOT 规模与路径映射自适应读取：项目在 `docs/sot/manifest.yaml` 声明 `applies_to` 时，优先通过 `p2t2c sot impacted [<paths...>] --with-clauses` 确定性拉出受影响 `INV-*`、`RULE-*` 与推荐验证命令；总活跃正文 < 30KB 或命中领域文件 < 15KB 时可直接整读适用原文（兼顾缓存复用与完整性）；规模增大后通过派生索引及原生工具 `p2t2c sot search|outline|read --compact --with-deps`（支持别名与中文 2-gram 降级检索及字符预算保护）精准取条款与依赖。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口、整份 `manifest.yaml` 或整份超大文件的默认要求。
 
-原生工具 `p2t2c sot` 直接按标准 Markdown 标题解析条款，无需特殊注释标记；修改 SOT 后使用 `p2t2c sot sync` 一次完成 manifest 刷新、可选派生索引刷新与核心完整性校验。manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
+原生工具 `p2t2c sot` 直接按标准 Markdown 标题解析条款，无需特殊注释标记；修改 SOT 后使用 `p2t2c sot sync` 一次完成 manifest 刷新、可选派生索引刷新与核心完整性校验（可由 Harness/Git Hook 自动触发）。manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
 
 有效内容可复用；目标、分支、相关 SOT、依赖或工作区变化时刷新受影响部分。有持久化记录时，compact 在 SP、standard 在 tasks 按需保存下一步、待决/阻塞、分支与代码状态、未同步内容和证据/环境限制；无接续需要不写占位交接段。优先使用原生会话能力，不新增独立状态服务。记录存在不代表代码和本机证据已同步，不隐式提交或推送；必要验证环境不可用时如实阻塞完成。
 
@@ -200,7 +200,7 @@ Status: Active
 
 完成记录说明实际方法、范围、被检查状态和来源；不复制大量日志、不强制制造提交。未运行、不适用和证据失效写正文；不向 v1 的 Tests 枚举强加新值。必要验收未完成或证据失效必须同步 Known blockers: present；standard 还保留相应未完成项，不能临近收尾自行缩小范围。
 
-Verify 与独立复核按影响选择；未运行不自动阻断，已知 failed test 或未解决 Critical 必须如实记录并阻断完成。字段声明和 Archive 不独立证明产品正确；项目检查及行为评测负责发现缺失或错误声明。
+Verify 与独立复核按影响选择；对高风险 R1（安全、权限、资金、迁移、核心状态机）与全部 R2，推荐按 `.p2t2c/skills/spec-verify/SKILL.md` 启动隔离上下文只读核验（仅输入 `p2t2c sot impacted --with-clauses`、`git diff` 与实际测试输出，配合 `p2t2c sot drift` 检查规范漂移与悬空代码引用）。Verify 未运行不自动阻断，已知 failed test 或未解决 Critical 必须如实记录并阻断完成。字段声明和 Archive 不独立证明产品正确；项目检查及行为评测负责发现缺失或错误声明。
 
 Archive 不运行测试、review、CI 或 release smoke。P2T2C 发行测试只在本框架发布验证中显式运行，不追加到普通消费项目任务。
 
@@ -264,7 +264,7 @@ SOT 保存当前有效、约束未来实现或验收的规则，按四层结构�
 
 演进规则在现行条款原地收敛，仍有效的历史版本兼容用紧凑表格或单句保留。活跃 SOT 禁止写入：叠罗汉修订横幅（如 `Amendment:`、`> NNN后继`）、`Status: Superseded` / `Partially superseded`、一次性实验/试跑流水账、临时工具调用 ID、单次执行日志或完整测试断言脚本；`manifest.yaml` 的 `topics` 只保留短定位词。
 
-结构整理与冷迁属于 R1，不得暗改业务语义或静默丢失有效例外。冷迁或合并旧 ID 须遵循无损三步闭环：先提取仍生效约束写入目标现行 `RULE-*`，再将原文逐字保全至 `docs/sot/_history/<domain>/`，最后清理活跃区裸引用并执行 `p2t2c sot refresh-manifest`（批量整理建议记录映射账本）。
+结构整理与冷迁属于 R1，不得暗改业务语义或静默丢失有效例外。冷迁或合并旧 ID 须遵循无损三步闭环：先提取仍生效约束写入目标现行 `RULE-*`，清理外部活跃裸引用，再使用 `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply`（或等价人工操作）将原文逐字保全至冷历史并同步 `p2t2c sot sync`。`docs/sot/manifest.yaml` 可为每份 SOT 声明可选 `applies_to`、`aliases` 与 `verify` 字段以支持自动影响面定位与漂移检查。
 
 基础结构完整性（`RULE-GOV-009`）始终生效；单文件散文体积预算（默认建议 25,000 字符）、叠罗汉/噪声拦截与派生索引新鲜度校验通过可选 `.p2t2c/sot_policy.yaml` 按项目规模在 `advisory` / `strict` 间配置，由 `p2t2c sot lint` 或项目 CI 按需执行，不绑入日常 `archive`，全库清理不是普通交付的前置条件。
 
@@ -332,3 +332,13 @@ Date: 2026-11-28
 2. **确立 R1-Direct 与稳定 compact R1/R2**：明确可逆的单会话 R1 无需建流程文件；将 compact v2 转正并开放支持轻量 R2、默认 `in_progress` 起步与 4 字段精简完成记录（`Dangerous operations` 按需选填）；standard v1 非核心占位章节不再强制写 `- None`。
 3. **多文件 R2 绑定与自动化命令**：支持可选多文件 `truth_refs`/`truth_digests` 完整校验，新增 `p2t2c bind-truth` 事务性绑定当前 SOT 摘要，消除手工抄写 SHA-256。
 4. **SOT 效率补全**：确立中小 SOT 直读与大型 SOT 切片并行的自适应策略，新增 `p2t2c sot sync` 单步同步校验与 `p2t2c sot read --with-deps` 预算内一跳依赖展开。
+
+## DEC-GOV-023：0.19 代码影响面映射、漂移检测、冷迁助手与独立上下文核验
+
+Status: Active
+Date: 2026-11-28
+
+决定：在保持 0.18 极简过程开销的基础上，补强决定大模型交付质量的契约定位与真验收能力：
+1. **代码 ↔ SOT 确定性映射**：在 `docs/sot/manifest.yaml` 支持可选 `applies_to`、`aliases` 与 `verify` 字段，提供 `p2t2c sot impacted`（支持路径、`--staged`、`--base`、`--with-clauses`）与 `p2t2c sot drift`（审视未同步 SOT 域并拦截变更代码中的悬空规范引用），消灭因猜词漏读 `INV-*` 与规范漂移。
+2. **检索与冷迁实用化**：升级 `p2t2c sot search` 支持 `aliases` 权重与中文 2-gram 模糊降级；提供 `p2t2c sot retire` 半自动化执行 `RULE-GOV-024` 无损冷迁闭环。
+3. **独立上下文核验与现代 Skills / Hooks**：新增 `sot-authoring`、`r2-decision`、`spec-verify`、`handoff` 四个按需核心 Skill，并在 `TOOL_INTEGRATION.md` 提供 Harness `PostToolUse`、Git Hook 与 CI 确定性接入模板；升级 SOT 模板与 6 场景行为评测观察表。

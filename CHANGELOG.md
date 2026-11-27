@@ -2,6 +2,13 @@
 
 All notable changes to P2T2C are documented here.
 
+## 0.19.0 - 2026-11-28
+
+- Added deterministic code-to-SOT binding and impact/drift engine (`DEC-GOV-023`, `RULE-GOV-017`, `RULE-GOV-018`, `RULE-GOV-024`): optional `applies_to` (glob patterns including global `**`), `aliases`, and `verify` fields on `docs/sot/manifest.yaml` entries (preserved across `refresh-manifest` / `sync` and path-validated by `Checker.pm`), plus `p2t2c sot impacted [<paths...>] [--staged|--base REF] [--with-clauses] [--max-chars N]` and `p2t2c sot drift [<paths...>] [--staged|--base REF]`.
+- Upgraded `p2t2c sot search` with `aliases` weighting and CJK 2-gram / multi-term fuzzy fallback when exact AND matching yields no hits, while preserving zero-hit precision for unknown single ASCII tokens and exact-resource/cold-history exclusions.
+- Added lossless cold-retirement helper `p2t2c sot retire <ID> --to docs/sot/_history/...md [--replaced-by ID] [--dry-run|--apply]`, blocking whenever external active bare references remain and otherwise preserving verbatim text in cold history, removing the active block cleanly, and running `p2t2c sot sync`.
+- Shipped four focused on-demand core skills (`sot-authoring`, `r2-decision`, `spec-verify` for clean-context Diff x SOT adversarial verification, and `handoff`), expanded `TOOL_INTEGRATION.md` with Claude Code `PostToolUse`, Git Hook, and CI recipes, upgraded SOT/rule templates with counter-example and acceptance anchors, and updated `.p2t2c/evals/core-v2-scenarios.md` with a 6-scenario behavioral evaluation rubric.
+
 ## 0.18.0 - 2026-11-28
 
 - Eliminated fresh-install config split-brain (`DEC-GOV-022`): seeded `.p2t2c/project_config.yaml` is now pure core-only without duplicating legacy `p2t2c-adaptive-v2` `methodology` blocks, and `Checker.pm` gates legacy advisory warnings on actual legacy `CPK/CR/specs` artifacts while `.p2t2c/defaults.yaml` preserves full 0.14.x upgrade compatibility.

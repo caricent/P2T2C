@@ -1,40 +1,42 @@
 # {Specification Topic}
 
 Status: Active
-Owner: {Maintainer role}
+Owner: {Owning role}
 
-## Authority
+## Authority Scope
 
-{Primary semantics owned by this file, applicability, and specific authoritative ID references for adjacent domains without duplicating prose.}
+{Define the business semantics owned by this file, its target surface, and cross-domain authority links using full IDs only without duplicating prose.}
 
 ## INV-{AREA}: Domain Global Invariants
 
-{Shared hard constraints across clauses (security, privacy, fail-closed, data authority). Clauses in this domain inherit these by default instead of repeating guard boilerplate. Omit if none.}
+{Hard constraints shared across clauses (security, privacy, fail-closed guarantees, authoritative data sources). Domain rules inherit them by default. Omit if no standalone invariants apply.}
 
-## RULE-{AREA}-001: Rule title
+## RULE-{AREA}-001: Rule Name
 
-Scope: {Module, version, or trigger condition; omit when the heading is sufficient}
+Scope: {Module, version, or trigger condition; omit when obvious from the heading}
 
-- {Rule first, explanation second: specify what actors MUST / MUST NOT / SHOULD observe, including necessary boundaries, exceptions, and failure handling.}
-- {Prefer compact tables for version compatibility or state matrices; revise in place without stacking patch banners.}
+- {Rule first, rationale second: specify who MUST / MUST NOT / SHOULD produce which observable outcome, preserving edge cases, exceptions, and failure handling.}
+- {Express multi-version compatibility or state matrices via compact tables revised in place rather than stacked amendment banners.}
 
-| Version / State | Compatibility or behavior boundary |
+| Version / State | Compatibility or Behavior Boundary |
 |---|---|
-| Current | {Authoritative current behavior} |
-| Legacy compatibility (if any) | {Minimal still-active compatibility boundary} |
+| Current | {Current authoritative behavior} |
+| Historical compatibility (if any) | {Minimal still-active compatibility boundary} |
 
-Validation: {Verifiable invariant, key counterexample, or test-clause reference.}
+- **Counter-example**: {Concrete input or failure condition that must reject, fail closed, or roll back.}
+- **Acceptance anchor**: {Testable invariant, owning test path/command, or contract assertion reference.}
 
 ## DEC-{AREA}-001: Necessary Durable Decision
 
 Date: YYYY-MM-DD
 
-Decision: {Current choice, scope, core rationale, and necessary rejected options. Executable business or operational constraints belong in `RULE-*`, not one-off evaluation or process DEC blocks.}
+Decision: {Current choice, applicability boundary, core rationale, and key rejected options. Executable business or operational constraints belong in `RULE-*`, never buried inside one-off evaluation or process `DEC-*` records.}
 
 ---
 
-Architecture and writing notes:
-- **Single-domain ownership**: define each semantic once in its primary domain; cite full IDs elsewhere.
-- **In-place consolidation**: update evolving clauses in place; move retired text verbatim to `docs/sot/_history/<domain>/` after extracting still-active obligations. Keep no `Status: Superseded`, `Partially superseded`, or stacked amendment banners in active SOT.
-- **Layering**: separate large dictionaries, token tables, registries, or frozen prompts into `*_RESOURCES.md` (`kind: "exact_resource"` in `manifest.yaml`). Keep active prose files within ~25,000 chars and split by subtopic when needed.
-- **Keep out of active SOT**: one-off trial/spend logs, temporary tool-call IDs, run logs, and full test assertion scripts.
+Architecture and authoring reminders:
+- **Single-domain ownership**: Define each semantic once in its primary owning domain; reference full IDs elsewhere.
+- **Code-to-SOT binding**: Optionally configure `applies_to` (code globs; `["**"]` for global invariants), `aliases` (search synonyms), and `verify` (recommended check commands) on the entry in `docs/sot/manifest.yaml` to power `p2t2c sot impacted`, `drift`, and `search`.
+- **In-place convergence and lossless retirement**: Revise evolving rules in place; move superseded clauses after extracting active obligations via `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply`. Active prose must not contain `Status: Superseded`, `Partially superseded`, or stacked patch banners.
+- **Physical layering**: Isolate large dictionaries, token catalogs, and frozen prompts into `*_RESOURCES.md` (`kind: "exact_resource"` in `manifest.yaml`); keep individual active prose files under ~25,000 chars and split by sub-domain when larger.
+- **Exclusions**: One-off trial spend logs, temporary tool-call IDs, single-run logs, and full test assertion scripts do not belong in active SOT.

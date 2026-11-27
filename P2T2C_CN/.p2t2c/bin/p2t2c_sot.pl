@@ -23,7 +23,14 @@ GetOptionsFromArray(
     'compact',
     'no-inv',
     'with-deps:i',
+    'with-clauses',
     'max-chars=i',
+    'staged',
+    'base=s',
+    'to=s',
+    'replaced-by=s',
+    'dry-run',
+    'apply',
     'check',
     'index',
     'out=s',
@@ -37,6 +44,9 @@ my %allowed = (
     search             => [qw(limit json)],
     outline            => [qw(json)],
     read               => [qw(compact no-inv with-deps max-chars json)],
+    impacted           => [qw(staged base with-clauses max-chars json)],
+    drift              => [qw(staged base json)],
+    retire             => [qw(to replaced-by dry-run apply json)],
     sync               => [qw(check index out json)],
     'refresh-manifest' => [qw(check json)],
     index              => [qw(out check json)],
@@ -67,6 +77,28 @@ my $ran = eval {
             with_deps => $with_deps,
             defined($opts{'max-chars'}) ? (max_chars => $opts{'max-chars'}) : (),
         );
+    } elsif ($sub eq 'impacted') {
+        usage(2) if $opts{staged} && defined $opts{base};
+        $res = P2T2C::SOT::impacted_sot(
+            $root, \@ARGV,
+            staged       => $opts{staged},
+            base         => $opts{base},
+            with_clauses => $opts{'with-clauses'},
+            defined($opts{'max-chars'}) ? (max_chars => $opts{'max-chars'}) : (),
+        );
+    } elsif ($sub eq 'drift') {
+        usage(2) if $opts{staged} && defined $opts{base};
+        $res = P2T2C::SOT::drift_sot($root, \@ARGV, staged => $opts{staged}, base => $opts{base});
+        $exit_code = 1 if $res->{state} eq 'failed';
+    } elsif ($sub eq 'retire') {
+        usage(2) if @ARGV != 1 || ($opts{'dry-run'} && $opts{apply});
+        $res = P2T2C::SOT::retire_clause(
+            $root, $ARGV[0],
+            to          => $opts{to},
+            replaced_by => $opts{'replaced-by'},
+            apply       => $opts{apply} ? 1 : 0,
+        );
+        $exit_code = 1 if $res->{state} eq 'blocked_by_references';
     } elsif ($sub eq 'sync') {
         usage(2) if @ARGV;
         $res = P2T2C::SOT::sync_sot($root, check => $opts{check}, index => $opts{index}, out => $opts{out});
@@ -111,8 +143,9 @@ sub format_human {
     if ($action eq 'search') {
         my $matches = $data->{matches};
         return "No matches for: $data->{query}\n" if !@$matches;
-        my @lines = (sprintf('Matches for "%s" (showing %d of %d; use `p2t2c sot read ID --compact`):',
-            $data->{query}, scalar(@$matches), $data->{total_matches}));
+        my $mode = ($data->{match_mode} // 'exact') eq 'fuzzy' ? ' [fuzzy]' : '';
+        my @lines = (sprintf('Matches for "%s"%s (showing %d of %d; use `p2t2c sot read ID --compact`):',
+            $data->{query}, $mode, scalar(@$matches), $data->{total_matches}));
         for my $m (@$matches) {
             push @lines, sprintf('- [%s] %s  (%s:%d, %dc)', $m->{id}, $m->{title}, $m->{path}, $m->{line}, $m->{chars});
         }
@@ -155,6 +188,51 @@ sub format_human {
         }
         return join("\n", @out) . "\n";
     }
+    if ($action eq 'impacted') {
+        my @lines = (sprintf('Impacted SOT (%s, %d paths, %d matched docs):',
+            $data->{source}, scalar(@{ $data->{input_paths} }), scalar(@{ $data->{matched_documents} })));
+        for my $d (@{ $data->{matched_documents} }) {
+            push @lines, sprintf('- [%s] %s (%dc; %d INV, %d RULE)',
+                $d->{scope}, $d->{path}, $d->{chars}, scalar(@{ $d->{invariant_ids} }), scalar(@{ $d->{rule_ids} }));
+        }
+        if (@{ $data->{verify_commands} }) {
+            push @lines, 'Suggested verify commands:';
+            push @lines, "- $_" for @{ $data->{verify_commands} };
+        }
+        if (@{ $data->{unmapped_paths} }) {
+            push @lines, sprintf('Unmapped paths (%d): %s',
+                scalar(@{ $data->{unmapped_paths} }), join(', ', @{ $data->{unmapped_paths} }));
+        }
+        if ($data->{clauses}) {
+            push @lines, '';
+            for my $c (@{ $data->{clauses} }) {
+                push @lines, sprintf("Source: %s:%d\n\n%s\n", $c->{path}, $c->{line}, $c->{text});
+            }
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'drift') {
+        my @lines = (sprintf('SOT drift %s (%s, %d code files, %d SOT files):',
+            $data->{state}, $data->{source}, scalar(@{ $data->{changed_code_files} }), scalar(@{ $data->{changed_sot_files} })));
+        for my $r (@{ $data->{review_domains} }) {
+            push @lines, sprintf('- REVIEW: %s (code changed in %s without SOT update)',
+                $r->{sot_path}, join(', ', @{ $r->{matched_paths} }));
+        }
+        for my $d (@{ $data->{dangling_code_references} }) {
+            push @lines, sprintf('- ERROR: dangling SOT ref %s at %s:%d', $d->{id}, $d->{path}, $d->{line});
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'retire') {
+        my @lines = (sprintf('SOT retire %s -> %s (%s):', $data->{id}, $data->{target_history}, $data->{state}));
+        for my $r (@{ $data->{active_references} }) {
+            push @lines, sprintf('- BLOCKING REF: %s:%d  %s', $r->{path}, $r->{line}, $r->{snippet});
+        }
+        if ($data->{sync}) {
+            push @lines, sprintf('Sync: %s (errors=%d)', $data->{sync}{state}, scalar(@{ $data->{sync}{errors} }));
+        }
+        return join("\n", @lines) . "\n";
+    }
     if ($action eq 'sync') {
         my @lines;
         my $m = $data->{manifest};
@@ -196,6 +274,9 @@ Usage:
   p2t2c sot search <query...> [--limit N] [--json]
   p2t2c sot outline <docs/sot/...md> [--json]
   p2t2c sot read <ID...> [--compact] [--no-inv] [--with-deps [1|2]] [--max-chars N] [--json]
+  p2t2c sot impacted [<paths...>] [--staged] [--base REF] [--with-clauses] [--max-chars N] [--json]
+  p2t2c sot drift [<paths...>] [--staged] [--base REF] [--json]
+  p2t2c sot retire <ID> --to <docs/sot/_history/...md> [--replaced-by ID] [--dry-run|--apply] [--json]
   p2t2c sot sync [--check] [--index] [--out PATH] [--json]
   p2t2c sot refresh-manifest [--check] [--json]
   p2t2c sot index [--out PATH] [--check] [--json]

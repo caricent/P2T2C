@@ -433,6 +433,10 @@ load_managed_files() {
     ".p2t2c/skills/admit-route/SKILL.md" \
     ".p2t2c/skills/execute/SKILL.md" \
     ".p2t2c/skills/core/SKILL.md" \
+    ".p2t2c/skills/handoff/SKILL.md" \
+    ".p2t2c/skills/r2-decision/SKILL.md" \
+    ".p2t2c/skills/sot-authoring/SKILL.md" \
+    ".p2t2c/skills/spec-verify/SKILL.md" \
     ".p2t2c/skills/verify-close/SKILL.md" \
     "docs/proposals/README.md" \
     "docs/specs/README.md" \

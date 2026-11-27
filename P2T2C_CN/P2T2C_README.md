@@ -1,6 +1,6 @@
 # P2T2C 核心工作流
 
-P2T2C 表示 Proposal-to-Truth-to-Code。0.18 面向一个人与 AI 又快又好地交付：明确目标 → 按规模精准读取 SOT → AI 连续实现与必要检查 → 最小记录并交付。方法、工具和记录形态由 AI 自主选择；已有明确决定不重复确认。
+P2T2C 表示 Proposal-to-Truth-to-Code。0.19 面向一个人与 AI 又快又好地交付：明确目标 → 确定性定位受影响 SOT → AI 连续实现与按需独立核验 → 最小记录并交付。方法、工具和记录形态由 AI 自主选择；已有明确决定不重复确认。
 
 ## 日常工作
 
@@ -45,16 +45,19 @@ R1-Direct 无需归档。有持久化记录时，AI 如实更新完成信息后�
 当前规则只在 `docs/sot/**`（冷历史 `docs/sot/_history/` 与派生索引除外），按四层组织：活跃规则正文（单域定义、原位收敛）、`INV-*` 全局不变量、精确/机器资源（`*_RESOURCES.md` 或 `kind: "exact_resource"`）与冷历史。`docs/sot/manifest.yaml` 为项目拥有的 Truth 绑定文件，首次安装初始化，不纳入静态发行校验。
 
 ```bash
+.p2t2c/bin/p2t2c sot impacted [路径...] [--staged|--base main] [--with-clauses]
+.p2t2c/bin/p2t2c sot drift [路径...] [--staged|--base main]
 .p2t2c/bin/p2t2c sot search <关键词>
 .p2t2c/bin/p2t2c sot outline docs/sot/...md
 .p2t2c/bin/p2t2c sot read RULE-ID [ID2...] --compact [--with-deps [1|2]] [--max-chars 24000]
+.p2t2c/bin/p2t2c sot retire RULE-OLD-001 --to docs/sot/_history/<域>/<文件>_HISTORY.md [--replaced-by ID] [--dry-run|--apply]
 .p2t2c/bin/p2t2c sot sync [--check] [--index]
 .p2t2c/bin/p2t2c sot refresh-manifest [--check]
 .p2t2c/bin/p2t2c sot index [--out docs/sot/INDEX.md] [--check]
 .p2t2c/bin/p2t2c sot lint [--profile advisory|strict]
 ```
 
-`sot sync` 一次原子完成清单刷新、可选派生索引刷新与核心完整性校验（多段 ID 唯一性、活跃悬空引用、禁止 `Status: Superseded`）。单文件散文预算（默认建议 25,000 字符）、反叠罗汉与临时噪声检查可通过可选 `.p2t2c/sot_policy.yaml` 按需在 `advisory` / `strict` 间配置。
+在 `docs/sot/manifest.yaml` 为业务 SOT 补充可选 `applies_to`（代码 glob，全局规则用 `["**"]`）、`aliases`（检索别名）与 `verify`（推荐验证命令），即可由 `sot impacted` 与 `sot drift` 确定性定位受影响规则与规范漂移。`sot sync` 一次原子完成清单刷新、可选派生索引刷新与核心完整性校验；Harness `PostToolUse` / Git Hook / CI 配方及 4 个按需核心 Skill 见 `.p2t2c/templates/core/TOOL_INTEGRATION.md`。
 
 ## 按需维护与升级
 
