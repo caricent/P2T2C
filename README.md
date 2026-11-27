@@ -1,10 +1,10 @@
 # P2T2C Release Selector
 
-P2T2C means **Proposal-to-Truth-to-Code**. This release ships **0.17.0**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
+P2T2C means **Proposal-to-Truth-to-Code**. This release ships **0.18.0**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
 
-Version 0.17.0 adds a four-layer SOT architecture (active rule prose, `INV-*` global invariants, exact/machine resources, and `docs/sot/_history/` cold history), a zero-dependency native `p2t2c sot` CLI (`search`, `outline`, `read`, `refresh-manifest`, `index`, `lint`), configurable anti-entropy guardrails via optional `.p2t2c/sot_policy.yaml`, and install-seeded project ownership for `docs/sot/manifest.yaml`.
+Version 0.18.0 streamlines routine delivery and eliminates fresh-install config split-brain: introduces `R1-Direct` (zero workflow files for clear, reversible single-session R1), promotes compact v2 to `stable` with lightweight R2 and multi-file `truth_refs` support, adds transactional `p2t2c bind-truth`, seeds a pure core `.p2t2c/project_config.yaml`, and adds single-step `p2t2c sot sync` plus budgeted `p2t2c sot read --with-deps`.
 
-For eligible simple R1, the model prefers compact v2 with one SP when consumer support exists. Complex R1, every R2, and unsupported integrations retain standard v1 with SP, design.md, and tasks.md. Existing work is not converted; create without an explicit shape retains standard compatibility.
+Clear single-session R1 needs no workflow file (`R1-Direct`); tracked R1 and lightweight R2 prefer compact v2 with one SP; architectural R1 and major R2 retain standard v1 with SP, design.md, and tasks.md. Existing work is not converted; `create` without an explicit shape retains standard compatibility.
 
 This work delivers P2T2C templates and validates their tools in isolated projects; it does not modify consumer repositories. Compact remains a candidate capability. Long-term efficiency and cross-device studies are optional, not prerequisites for simpler methods. Normal closure archives once without stacked diagnostic commands or rerunning project tests and review. See the selected release root for authoritative rules, commands, and compatibility details.
 

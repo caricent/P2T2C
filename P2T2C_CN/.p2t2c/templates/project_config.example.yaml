@@ -1,4 +1,5 @@
-# 项目拥有的紧凑 overlay；受管默认值位于 .p2t2c/defaults.yaml。
+# 项目拥有的紧凑配置；受管 legacy 默认值位于 .p2t2c/defaults.yaml（仅用于既有 0.14.x CPK/run）。
+# 当前核心工作流以 P2T2C_AGENTS.md 与 docs/sot/** 为权威。
 project:
   name: "YourProject"
   description: "请替换为项目描述"
@@ -7,19 +8,3 @@ project:
 
 workflow:
   profile: "p2t2c-core-v1"
-
-methodology:
-  profile: "p2t2c-adaptive-v2"
-  enforcement: "advisory"
-  tdd: "risk_aware"
-  debugging: "root_cause_first"
-  review:
-    r1_production_code: "required"
-    r2: "required"
-  isolation: "auto"
-  parallel_execution: "owned_isolated_only"
-  fan_out: "controller_only"
-  wait_strategy: "event_driven"
-
-# 继承的 section 应省略。若覆盖 methodology、verification 或 path
-# mapping，必须声明完整受控 section；残缺 override 会失败。

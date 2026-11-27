@@ -10,7 +10,7 @@ decision_ref: none
 specs_ref: none
 truth_ref: none
 truth_digest: none
-work_status: planned
+work_status: in_progress
 ---
 
 # SP-YYYYMMDD-short-title
@@ -21,7 +21,5 @@ work_status: planned
 
 - Tests: not_run
 - Verify: not_run
-- Known blockers: present
-- Dangerous operations: none
-- Authorization ref: none
+- Known blockers: none
 - Summary: pending

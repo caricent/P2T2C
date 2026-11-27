@@ -13,7 +13,8 @@ Status: Active
 The model autonomously combines retrieval, planning, implementation, diagnosis, and necessary validation around an explicit goal, applicable rules, and authorization. Explore, Propose, Apply, Verify, and Archive are action names, not mandatory announced stages, approvals, or reports.
 
 - R0 creates no workflow artifact. Requested reports or plans remain deliverables, not implementation authorization.
-- Persistent changes retain a stable SP identity. Standard uses the v1 triplet; in supported integrations the model prefers compact v2 for eligible simple R1 under RULE-GOV-016 without asking the user to select a format.
+- Clear, reversible, single-session R1 strictly obeying current SOT with no separate design or handoff (R1-Direct) needs no workflow file; cite applicable `RULE-*` and check scope in the commit or delivery summary.
+- Persistent changes retain a stable SP identity: prefer compact v2 (single SP) for tracked/multi-session R1 and lightweight R2 needing no separate design doc; use standard v1 (SP + design.md + tasks.md) for architectural R1 or major R2. Never ask the user to choose templates.
 - Required R2 decisions and SOT updates precede affected implementation; real acceptance precedes completion claims.
 - Archive checks existing completion information and safely updates one work state; it never runs project checks.
 - Persist only useful current state. Do not add assurance, receipts, per-step proof, or a separate memory service.
@@ -41,7 +42,7 @@ Do not reconfirm clear R1 work or complete R2 semantics already explicitly decid
 
 Dangerous or materially externally side-effecting actions need explicit authorization. Existing authorization remains valid while action, target, and scope remain unchanged. Preserve a useful summary and stable reference across sessions; an inaccessible chat identifier does not explain authorization. Native tools and project systems enforce actual permissions; P2T2C records are not a runtime interceptor.
 
-Approved R2 binds the current SOT path and SHA-256 and references the explicit decision. List all affected sources in prose; one truth_ref/digest validates only that file, not every rule.
+Approved R2 binds current SOT paths and SHA-256 digests and references the explicit decision. Single-file R2 binds `truth_ref`/`truth_digest`; multi-file R2 binds all affected files via `truth_refs`/`truth_digests`, preferably via `p2t2c bind-truth` after `p2t2c sot sync` rather than hand-copying digests.
 
 ## RULE-GOV-004: Current Rules and Durable Decisions
 
@@ -168,27 +169,28 @@ Status: Active
 
 | Case | Active artifacts |
 |---|---|
-| R0 | No mandatory workflow artifact |
-| Supported clear simple R1, compact preferred by the model | One proposal v2 |
-| Other R1 or any R2 | proposal v1 + design v1 + tasks v1 |
+| R0 (read-only exploration / plan) | No mandatory workflow artifact |
+| R1-Direct (clear, reversible, single-session R1 strictly obeying current SOT with no separate design or handoff) | No mandatory workflow artifact (cite applicable `RULE-*` and checks in commit/delivery summary) |
+| Tracked/multi-session R1, or lightweight R2 needing no separate design doc | One compact proposal v2 (supports single- or multi-file `truth_refs`) |
+| Architectural R1 or major R2 needing dedicated design/migration docs | standard proposal v1 + design v1 + tasks v1 |
 
-Compact requires a clear goal and acceptance, sufficient existing SOT, known impact and dependencies, no separately necessary architecture/migration/compatibility design, and recoverable state in a short record. The model judges suitability without line/file/time thresholds or asking the user to select templates. Unsupported consumer integration uses standard while still simplifying reading, execution, and checks.
+The model chooses record persistence by impact and continuation need without line/file/time thresholds or asking the user to select templates.
 
-SP paths are docs/proposals/SP-YYYYMMDD-short-title.md. Standard docs/specs/<NNN-short-title>/ contains exactly design.md and tasks.md. Do not compress existing standard work; completed records remain in place. Compact creates no placeholder specs: proposal schema_version is 2, shape is compact, work_status owns execution state, and specs_ref is none. R1 truth_ref/truth_digest remain none; cite applicable SOT in prose.
+SP paths are `docs/proposals/SP-YYYYMMDD-short-title.md`. Standard `docs/specs/<NNN-short-title>/` contains exactly `design.md` and `tasks.md`. Do not compress existing standard work; completed records remain in place. Optional boilerplate sections in standard v1 (`Non-goals`, `Interfaces and data flow`, `Data or migration design`, `Risks and trade-offs`, `Open questions`) may be omitted instead of writing `- None`. Compact creates no placeholder specs: proposal `schema_version` is 2, `shape` is `compact`, `work_status` owns execution state, and `specs_ref` is `none`. Compact R1 starts in `in_progress` and pending compact R2 starts in `planned`; R1 keeps `truth_ref`/`truth_digest` as `none`, while R2 binds all affected current SOT files.
 
-Compact prose may use paragraphs, lists, or existing project tables; only stable front matter and Completion have fixed structure. A controlled Tasks section is optional; if present, validate checkboxes and deferrals without treating fenced examples as tasks. Preserve standard v1 fields and sections.
+Compact prose may use paragraphs, lists, or existing project tables; only stable front matter and Completion have fixed structure. A controlled Tasks section is optional; if present, validate checkboxes and deferrals without treating fenced examples as tasks.
 
-Expand only active compact into v1 standard when complexity or R2 semantics require it. Keep the SP path/ID, progress, and valid checks. Move necessary design and execution state to their owning files; unresolved new semantics remain pending. No reverse compression, legacy conversion, or completed reopening.
+Expand active compact into v1 standard when complexity requires dedicated design docs. Keep the SP path/ID, progress, and valid checks. Move necessary design and execution state to their owning files; unresolved new semantics remain pending. No reverse compression, legacy conversion, or completed reopening.
 
 ## RULE-GOV-017: On Demand Context and Continuation
 
 Status: Active
 
-Entry points locate the version, work identity, authority, and necessary boundaries. The model selects applicable original clauses, definitions, exceptions, and dependencies. Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point, full `manifest.yaml`, or entire matching file on each step.
+Entry points locate the version, work identity, authority, and necessary boundaries. Scale SOT reading to corpus size: read compact domain files directly (< 15 KB, or total active prose < 30 KB) to maximize cache hits and avoid omissions; for larger corpora, route via a derived index and native `p2t2c sot search|outline|read --compact --with-deps` to load exact clauses, same-file `INV-*` invariants, and budgeted core dependencies. Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point, full `manifest.yaml`, or entire very large files on each step.
 
-Native `p2t2c sot search|outline|read` parses clauses directly from standard Markdown headings without special comment markers, deduplicates shared parents in batch reads, and automatically attaches same-file `INV-*` invariants and tiered dependency locators. As project SOT grows, derive a compact routing index with `p2t2c sot index` to decouple AI startup routing from machine integrity binding in `docs/sot/manifest.yaml`. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
+Native `p2t2c sot` parses clauses directly from standard Markdown headings without special comment markers. After editing SOT, run `p2t2c sot sync` to refresh `docs/sot/manifest.yaml`, refresh any configured derived index, and verify core integrity in one step. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
 
-Reuse still-valid content. Refresh affected context when goals, branches, related SOT, dependencies, or workspace content change. Persist necessary next actions, pending decisions/blockers, branch/code state, unsynchronized work, and evidence/environment limitations in compact SP or standard tasks. Omit empty handoffs. Use native session capabilities rather than a separate state service. A record does not synchronize code or local evidence; never implicitly commit/push, and report missing required validation environments honestly.
+Reuse still-valid content. Refresh affected context when goals, branches, related SOT, dependencies, or workspace content change. For tracked work, persist necessary next actions, pending decisions/blockers, branch/code state, unsynchronized work, and evidence/environment limitations in compact SP or standard tasks. Omit empty handoffs. Use native session capabilities rather than a separate state service. A record does not synchronize code or local evidence; never implicitly commit/push, and report missing required validation environments honestly.
 
 ## RULE-GOV-018: Real Acceptance and Project Engineering
 
@@ -206,13 +208,13 @@ Archive runs no tests, review, CI, or release smoke. P2T2C release checks run ex
 
 Status: Active
 
-Compact and standard share the six existing Completion fields and v1 enums: Tests, Verify, Known blockers, Dangerous operations, Authorization ref, and Summary. Archive requires:
+Compact and standard share four required Completion fields—`Tests`, `Verify`, `Known blockers`, and `Summary`—using v1 enums; `Dangerous operations` and `Authorization ref` are optional and default to `none` when omitted (validated strictly when present). Archive requires:
 
 - Approved SP with a non-pending decision; ready design for standard.
 - One in_progress execution state, no controlled unfinished tasks, and an explicit decision reference for deferrals.
 - Tests is not failed, Verify is not critical, and Known blockers is none.
-- Dangerous operations is not pending; approved actions carry an authorization reference.
-- Summary is not pending, and an active R2 binding matches the current file and manifest.
+- Dangerous operations (when present) is not pending; approved actions carry an authorization reference.
+- Summary is not pending, and every active R2 binding (`truth_ref` and any multi-file `truth_refs`) matches the current file and manifest.
 
 Preserve archive --spec arguments and JSON. archive --proposal resolves the real main record without fictional tasks/design paths for compact. Safely update only compact work_status or standard tasks.status. Completed records are idempotent and are not rebound or reopened by later SOT changes.
 
@@ -270,17 +272,17 @@ Core structural integrity (`RULE-GOV-009`) always applies. Single-file active pr
 
 Status: Active
 
-create generates mechanical scaffolding. Omitting the shape retains standard for compatibility; the model explicitly selects compact for eligible simple R1. R2 starts pending. expand consumes valid standard candidates prepared by the model without interpreting business prose. Structural validation is read-only. Optional readiness diagnostics share Archive gates and are not another mandatory step. Unknown declared versions fail explicitly.
+`create` generates mechanical scaffolding. Omitting the shape retains standard for compatibility; the model explicitly selects `--shape compact` for tracked R1 or lightweight R2 and may pass repeatable `--truth-ref` values. R2 starts pending; after the human decision enters SOT and `p2t2c sot sync` completes, `p2t2c bind-truth` transactionally binds single- or multi-file SHA-256 digests and advances compact execution state. `expand` consumes valid standard candidates prepared by the model without interpreting business prose. Structural validation is read-only. Optional readiness diagnostics share Archive gates and are not another mandatory step. Unknown declared versions fail explicitly.
 
-Creation, expansion, and compact Archive use transactions bound to target identity, paths, and before/after content, preserving concurrent user edits. Expansion takes effect when the original SP switches last. Interruption is recoverable; retries do not allocate duplicate work or overwrite existing files. Recovery, migration, and downgrade must not corrupt shared layout. Unrelated record problems do not become a global prerequisite for targeted work.
+Creation, truth binding, expansion, and compact Archive use transactions bound to target identity, paths, and before/after content, preserving concurrent user edits. Expansion takes effect when the original SP switches last. Interruption is recoverable; retries do not allocate duplicate work or overwrite existing files. Recovery, migration, and downgrade must not corrupt shared layout. Unrelated record problems do not become a global prerequisite for targeted work.
 
-## RULE-GOV-026: Trial Upgrade and Release Evidence
+## RULE-GOV-026: Upgrade Downgrade and Release Evidence
 
 Status: Active
 
-The model prefers compact for eligible simple R1 in supported integrations and uses standard otherwise. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence. Long-term efficiency studies, fixed sample counts, every tool, and cross-device trials are not prerequisites for ordinary delivery or adopting simpler methods. Make no unsupported platform or speed claims; resolve actual current failures.
+Compact v2 is stable for tracked R1 and lightweight R2; clear single-session R1 uses R1-Direct without a workflow file. Fresh installs seed a pure core `.p2t2c/project_config.yaml` without duplicating legacy `methodology` rules, while `.p2t2c/defaults.yaml` preserves legacy 0.14.x CPK/run compatibility. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence.
 
-Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs up the file and syncs only managed governance entries and cold-history roots while preserving all project entries and supporting byte-exact rollback. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject incompatible v2 records, including completed ones, with their paths rather than converting them. Failed-install rollback restores only state created by the installation and preserves user additions.
+Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs up the file and syncs only managed governance entries and cold-history roots while preserving all project entries and supporting byte-exact rollback. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject any record unsupported by the target runtime (including completed compact, compact R2, or multi-file `truth_refs`) with its path rather than converting it. Failed-install rollback restores only state created by the installation and preserves user additions.
 
 ## DEC-GOV-013: Method skills have no Truth authority
 
@@ -319,3 +321,14 @@ Decision: Preserve the lightweight solo-plus-AI core of `DEC-GOV-020` while addi
 2. Provide a zero-dependency pure-Perl `p2t2c sot` CLI (`search`, `outline`, `read`, `refresh-manifest`, `index`, `lint`) that slices clauses directly from standard Markdown headings with no manual HTML boundary comments and lets larger projects decouple startup routing from `manifest.yaml`.
 3. Tier enforcement by severity: ID uniqueness (including multi-segment IDs), dangling active references, and forbidding `Status: Superseded` always enforce; prose size budgets, anti-stacking, and temporary-noise checks default to `advisory` via optional `.p2t2c/sot_policy.yaml` and escalate to `strict` when projects choose, without attaching to everyday `archive`.
 4. Move `docs/sot/manifest.yaml` to install-seeded project ownership and move `P2T2C_GOVERNANCE_HISTORY.md` into `docs/sot/_history/governance/` to eliminate managed-checksum friction on ordinary SOT updates.
+
+## DEC-GOV-022: 0.18 Friction Reduction, Four-Tier Records, and Single-Step SOT Sync
+
+Status: Active
+Date: 2026-11-28
+
+Decision: Align P2T2C with modern long-context, prompt-cached, harness-native models by cutting routine process ceremony and config split-brain:
+1. **Eliminate fresh-install config split-brain**: seed pure core `.p2t2c/project_config.yaml` without duplicating legacy `p2t2c-adaptive-v2` `methodology` blocks, gate legacy advisory warnings in `Checker.pm` on actual legacy artifacts, and retain `.p2t2c/defaults.yaml` for 0.14.x upgrade compatibility.
+2. **Establish R1-Direct and stable compact R1/R2**: exempt clear, reversible single-session R1 from SP files; promote compact v2 to stable for tracked R1 and lightweight R2 with `in_progress` R1 defaults and optional `Dangerous operations` fields; make boilerplate standard v1 sections optional instead of requiring `- None` placeholders.
+3. **Multi-file R2 binding and `p2t2c bind-truth`**: validate optional `truth_refs`/`truth_digests` arrays across all bound SOT files and provide transactional `p2t2c bind-truth` to eliminate hand-copied SHA-256 digests.
+4. **Adaptive SOT reading and single-step sync**: read small domain SOT directly while adding `p2t2c sot sync` and budgeted `p2t2c sot read --with-deps` for larger corpora.

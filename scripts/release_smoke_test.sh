@@ -1389,14 +1389,30 @@ run_advisory_required_contracts() {
   grep -q '"evidence_completeness":"advisory_incomplete"' "$cpk" || fail "advisory method gap was not marked incomplete"
   grep -q 'MISSING_TDD_RED_GREEN' "$cpk" || fail "advisory TDD warning was not projected"
 
-  perl -0pi -e 's/enforcement: "advisory"/enforcement: "required"/' "$target/.p2t2c/project_config.yaml"
+  local cfg_backup="$tmp_root/advisory-required-project-config.backup"
+  cp "$target/.p2t2c/project_config.yaml" "$cfg_backup"
+  cat >> "$target/.p2t2c/project_config.yaml" <<'EOF'
+
+methodology:
+  profile: "p2t2c-adaptive-v2"
+  enforcement: "required"
+  tdd: "risk_aware"
+  debugging: "root_cause_first"
+  review:
+    r1_production_code: "required"
+    r2: "required"
+  isolation: "auto"
+  parallel_execution: "owned_isolated_only"
+  fan_out: "controller_only"
+  wait_strategy: "event_driven"
+EOF
   id="CPK-required-incomplete"
   write_cpk "$target" "$id" R1 bounded ready false false none required false false none not_triggered none none
   record_route "$target" "$id" R1 R1 bounded bounded
   record_verification "$target" "$id" impacted
   record_verification "$target" "$id" governance
   expect_close_failure "$target" "$id" "required method incompleteness" impacted
-  perl -0pi -e 's/enforcement: "required"/enforcement: "advisory"/' "$target/.p2t2c/project_config.yaml"
+  cp "$cfg_backup" "$target/.p2t2c/project_config.yaml"
 }
 
 run_review_contracts() {
@@ -1808,7 +1824,7 @@ assert_installed_assets() {
 
   [[ -f "$target/.p2t2c/project_config.yaml" ]] || fail "new install omitted project configuration"
   [[ -f "$target/docs/sot/manifest.yaml" ]] || fail "new install omitted seeded SOT manifest"
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "new install did not install 0.17.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "new install did not install 0.18.0"
   grep -q 'enforcement: "required"' "$release_root/.p2t2c/project_config.yaml" || fail "release root project configuration is not required-mode"
   if managed_paths "$release_root/.p2t2c/managed-files.txt" | grep -qx '.p2t2c/project_config.yaml'; then
     fail "project-owned project_config.yaml entered the managed inventory"
@@ -1818,7 +1834,7 @@ assert_installed_assets() {
   fi
   grep -q 'profile: "p2t2c-core-v1"' "$target/.p2t2c/project_config.yaml" || fail "new install does not select the core workflow"
   grep -q 'profile: "p2t2c-adaptive-v2"' "$target/.p2t2c/defaults.yaml" || fail "managed defaults do not preserve adaptive-v2 upgrades"
-  grep -q 'enforcement: "advisory"' "$target/.p2t2c/project_config.yaml" || fail "new install is not advisory-mode"
+  ! grep -q '^methodology:' "$target/.p2t2c/project_config.yaml" || fail "new install duplicated legacy methodology into the project overlay"
   [[ "$(wc -c < "$target/.p2t2c/project_config.yaml" | tr -d ' ')" -lt 1536 ]] || fail "new install project overlay is not compact"
   ! grep -q '^verification:' "$target/.p2t2c/project_config.yaml" || fail "new install copied inherited verification into the project overlay"
   grep -q 'pattern: "\*\*"' "$target/.p2t2c/defaults.yaml" || fail "managed defaults lack a final verification catch-all"
@@ -1915,7 +1931,7 @@ run_upgrade_013_contract() {
     fail "$rel 0.13.0 long-hop upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "upgrade did not install 0.17.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "upgrade did not install 0.18.0"
   [[ -f "$target/.p2t2c/managed-files.txt" ]] || fail "upgrade omitted managed-files.txt"
   [[ -f "$target/.p2t2c/bin/p2t2c_run.sh" ]] || fail "upgrade omitted evidence runner"
   [[ -x "$target/.p2t2c/bin/p2t2c" ]] || fail "upgrade omitted the context/verify dispatcher"
@@ -2001,7 +2017,7 @@ run_upgrade_014_contract() {
     fail "$rel frozen 0.14.0 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "$rel direct upgrade did not install 0.17.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "$rel direct upgrade did not install 0.18.0"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel direct upgrade rewrote project configuration"
   [[ "$(sha256_file "$target/docs/sot/product/HISTORICAL_014.md")" == "$truth_before" ]] || fail "$rel direct upgrade rewrote project Truth"
   [[ "$(sha256_file "$target/docs/change_packs/CPK-20260710-historical-v2.md")" == "$v2_before" ]] || fail "$rel direct upgrade rewrote historical v2 CPK"
@@ -2081,7 +2097,7 @@ run_upgrade_0141_contract() {
     fail "$rel frozen 0.14.1 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "$rel 0.14.1 upgrade did not install 0.17.0"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.18.0" ]] || fail "$rel 0.14.1 upgrade did not install 0.18.0"
   [[ -f "$target/.p2t2c/lib/P2T2C/Documents.pm" && -f "$target/.p2t2c/schemas/proposal-v1.schema.json" ]] \
     || fail "$rel 0.14.1 upgrade omitted core document assets"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel 0.14.1 upgrade rewrote project configuration"

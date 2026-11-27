@@ -2,6 +2,13 @@
 
 All notable changes to P2T2C are documented here.
 
+## 0.18.0 - 2026-11-28
+
+- Eliminated fresh-install config split-brain (`DEC-GOV-022`): seeded `.p2t2c/project_config.yaml` is now pure core-only without duplicating legacy `p2t2c-adaptive-v2` `methodology` blocks, and `Checker.pm` gates legacy advisory warnings on actual legacy `CPK/CR/specs` artifacts while `.p2t2c/defaults.yaml` preserves full 0.14.x upgrade compatibility.
+- Established four-tier record persistence (`RULE-GOV-001`, `RULE-GOV-016`, `RULE-GOV-019`, `RULE-GOV-025`, `RULE-GOV-026`): added `R1-Direct` (no SP file needed for clear, reversible single-session R1), promoted `compact v2` from `trial` to `stable` supporting both tracked R1 and lightweight R2, started R1 compact in `work_status: in_progress` with optional `Dangerous operations`/`Authorization ref` completion fields, and made boilerplate standard v1 sections (`Non-goals`, `Interfaces and data flow`, `Data or migration design`, `Risks and trade-offs`, `Open questions`) optional.
+- Added multi-file R2 Truth binding (`truth_refs`/`truth_digests` inline arrays validated against both `docs/sot/manifest.yaml` and disk bytes) plus transactional `p2t2c bind-truth --proposal SP-... --decision-ref REF` to compute and bind current SOT digests without hand-copying SHA-256 values, backed by downgrade compatibility guards.
+- Upgraded `p2t2c sot` with single-step `p2t2c sot sync [--check] [--index]` (manifest refresh + optional derived index + core integrity check) and budgeted `p2t2c sot read --with-deps [1|2] [--max-chars N]`, plus corpus-size adaptive SOT reading guidance (`RULE-GOV-017`).
+
 ## 0.17.0 - 2026-11-28
 
 - Established a four-layer SOT architecture contract (`RULE-GOV-004`, `RULE-GOV-009`, `RULE-GOV-017`, `RULE-GOV-024`, `DEC-GOV-021`): single-domain active prose revised in place, `INV-*` global invariant blocks, isolated exact/machine resources (`*_RESOURCES.md` or `kind: "exact_resource"`), and first-class `docs/sot/_history/` cold history with a lossless three-step cold-retirement protocol.

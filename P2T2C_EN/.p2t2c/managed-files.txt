@@ -42,6 +42,7 @@
 .p2t2c/migrations/0.15.0-decision-map.json
 .p2t2c/migrations/0.15.0-to-0.16.0.md
 .p2t2c/migrations/0.16.0-to-0.17.0.md
+.p2t2c/migrations/0.17.0-to-0.18.0.md
 .p2t2c/migrations/0.2.0-to-0.3.0.md
 .p2t2c/migrations/0.3.0-to-0.4.0.md
 .p2t2c/migrations/0.4.0-to-0.5.0.md

@@ -107,7 +107,8 @@ class Fixture(unittest.TestCase):
                 text = field(text, 'status', state)
                 # Preserve facts, while giving standard one explicit obligation.
                 for label in ['Tests', 'Verify', 'Known blockers', 'Dangerous operations', 'Authorization ref', 'Summary']:
-                    value = re.search(r'^- ' + label + r': (.+)$', body, re.M)[1]
+                    m = re.search(r'^- ' + label + r': (.+)$', body, re.M)
+                    value = m[1] if m else 'none'
                     text = re.sub(r'^- ' + label + r': .+$', '- ' + label + ': ' + value, text, flags=re.M)
                 task_section = re.search(r'^## (?:Tasks|任务)\n(.*?)(?=^## |\Z)', body, re.M | re.S)
                 if task_section:
@@ -174,9 +175,12 @@ class ContractTests(Fixture):
     def test_compact_completion_gates_and_not_run(self):
         identity, path = self.compact(ready=True)
         baseline = path.read_text()
+        # 4-field minimal Completion omits Dangerous operations / Authorization ref by default
+        self.assertNotIn('Dangerous operations:', baseline)
+        self.assertNotIn('Authorization ref:', baseline)
         bad = [('work_status: in_progress', 'work_status: planned'), ('status: approved', 'status: proposed'),
                ('Tests: not_run', 'Tests: failed'), ('Verify: not_run', 'Verify: critical'),
-               ('Known blockers: none', 'Known blockers: present'), ('Dangerous operations: none', 'Dangerous operations: pending'),
+               ('Known blockers: none', 'Known blockers: present'),
                ('Summary: Fixture outcome checked.', 'Summary: pending')]
         for old, new in bad:
             with self.subTest(new=new):
@@ -184,11 +188,68 @@ class ContractTests(Fixture):
                 before = path.read_bytes()
                 self.run_cli('archive', '--proposal', identity, code=4)
                 self.assertEqual(path.read_bytes(), before)
+        # Explicit Dangerous operations still enforces pending/approved/auth-ref rules when present
+        path.write_text(baseline + '- Dangerous operations: pending\n')
+        self.run_cli('archive', '--proposal', identity, code=4)
+        path.write_text(baseline + '- Dangerous operations: approved\n')
+        self.run_cli('archive', '--proposal', identity, code=4)
+        path.write_text(baseline + '- Dangerous operations: approved\n- Authorization ref: user-auth-20261128\n')
+        self.run_cli('validate-docs', '--proposal', identity, '--ready')
         path.write_text(baseline)
         out = self.run_cli('archive', '--proposal', identity)
         self.assertEqual(out['state'], 'completed')
         self.assertEqual(out['tests'], 'not_run')
         self.assertTrue(self.run_cli('archive', '--proposal', identity)['idempotent'])
+
+    def test_compact_r2_multifile_bind_truth_and_optional_sections(self):
+        # Create two active SOT files and sync manifest
+        prod = self.root / 'docs/sot/product'
+        prod.mkdir(parents=True, exist_ok=True)
+        sot_a = prod / 'ALPHA.md'
+        sot_b = prod / 'BETA.md'
+        sot_a.write_text('# Alpha\n\n## RULE-ALPHA-001: Alpha Rule\n\nAlpha behavior.\n', encoding='utf-8')
+        sot_b.write_text('# Beta\n\n## RULE-BETA-001: Beta Rule\n\nBeta behavior.\n', encoding='utf-8')
+        subprocess.run([str(self.cli), 'sot', 'sync', '--json'], cwd=self.root, check=True, capture_output=True, text=True)
+
+        # Compact R2 with two truth refs starts pending/planned and blocks archive
+        identity = 'SP-20261128-compact-r2'
+        out = self.run_cli('create', '--id', identity, '--shape', 'compact', '--risk', 'R2',
+                           '--truth-ref', 'docs/sot/product/ALPHA.md',
+                           '--truth-ref', 'docs/sot/product/BETA.md')
+        self.assertEqual(out['shape'], 'compact')
+        self.assertEqual(out['work_status'], 'planned')
+        self.assertEqual(out['truth_refs'], ['docs/sot/product/ALPHA.md', 'docs/sot/product/BETA.md'])
+        self.run_cli('archive', '--proposal', identity, code=4)
+
+        # Transactional bind-truth computes both digests, approves R2, and advances work_status -> in_progress
+        bound = self.run_cli('bind-truth', '--proposal', identity, '--decision-ref', 'user-20261128')
+        self.assertEqual(bound['state'], 'bound')
+        self.assertEqual(bound['work_status'], 'in_progress')
+        self.assertEqual(len(bound['bound_truth']), 2)
+
+        # Mutating the second bound SOT file must block ready/archive until re-synced & rebound
+        sot_b.write_text('# Beta\n\n## RULE-BETA-001: Beta Rule\n\nUpdated beta behavior.\n', encoding='utf-8')
+        self.run_cli('validate-docs', '--proposal', identity, '--ready', code=4)
+        self.run_cli('bind-truth', '--proposal', identity, '--decision-ref', 'user-20261128-v2', code=4)
+        subprocess.run([str(self.cli), 'sot', 'sync', '--json'], cwd=self.root, check=True, capture_output=True, text=True)
+        self.run_cli('bind-truth', '--proposal', identity, '--decision-ref', 'user-20261128-v2')
+
+        # Complete and archive compact R2; later SOT changes keep completed record idempotent
+        sp = self.root / out['proposal']
+        sp.write_text(sp.read_text().replace('Summary: pending', 'Summary: Compact R2 verified.'))
+        arch = self.run_cli('archive', '--proposal', identity)
+        self.assertEqual(arch['state'], 'completed')
+        sot_a.write_text('# Alpha\n\n## RULE-ALPHA-001: Alpha Rule\n\nPost-completion update.\n', encoding='utf-8')
+        subprocess.run([str(self.cli), 'sot', 'sync', '--json'], cwd=self.root, check=True, capture_output=True, text=True)
+        self.assertTrue(self.run_cli('archive', '--proposal', identity)['idempotent'])
+
+        # Standard v1 accepts omitted boilerplate sections (Non-goals, Open questions, etc.)
+        std = self.run_cli('create', '--id', 'SP-20261128-lean-std')
+        std_sp = self.root / std['proposal']
+        std_sp.write_text(re.sub(r'^## (?:Non-goals|非目标)\n.*?(?=^## )', '', std_sp.read_text(), flags=re.M | re.S))
+        std_design = self.root / std['design']
+        std_design.write_text(re.sub(r'^## (?:Open questions|未决问题)\n.*\Z', '', std_design.read_text(), flags=re.M | re.S))
+        self.run_cli('validate-docs', '--proposal', 'SP-20261128-lean-std')
 
     def test_optional_tasks_fences_and_deferral(self):
         identity, path = self.compact(ready=True)
@@ -357,6 +418,25 @@ class SecurityTests(Fixture):
         out = self.run_cli('compatibility', '--runtime', str(old), code=4)
         self.assertIn(identity, out['error'])
         self.assertEqual(before, self.snapshot())
+
+    def test_downgrade_to_017_rejects_compact_r2_and_multifile_truth(self):
+        v017 = self.root / 'v017-runtime'
+        (v017 / '.p2t2c/bin').mkdir(parents=True)
+        (v017 / '.p2t2c/lib/P2T2C').mkdir(parents=True)
+        (v017 / '.p2t2c/bin/p2t2c_documents.pl').write_text('v017 engine\n')
+        (v017 / '.p2t2c/lib/P2T2C/Documents.pm').write_text('v017 docs\n')
+        (v017 / '.p2t2c/manifest.yaml').write_text(
+            'version: "0.17.0"\npolicy:\n  document_formats: "standard-v1,compact-v2"\n  compact_status: "trial"\n'
+        )
+        # Compact R1 is compatible with 0.17
+        r1_id, _ = self.compact('compat-r1', ready=True)
+        self.run_cli('compatibility', '--runtime', str(v017))
+        # Compact R2 must block downgrade to 0.17
+        r2_id = 'SP-20261128-compat-r2'
+        self.run_cli('create', '--id', r2_id, '--shape', 'compact', '--risk', 'R2',
+                     '--truth-ref', 'docs/sot/governance/P2T2C_GOVERNANCE.md')
+        out = self.run_cli('compatibility', '--runtime', str(v017), code=4)
+        self.assertIn(r2_id, out['error'])
 
     def test_unrelated_pending_transaction_does_not_affect_target(self):
         a, path_a = self.compact('first', ready=True)

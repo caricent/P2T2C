@@ -22,7 +22,10 @@ GetOptionsFromArray(
     'limit=i',
     'compact',
     'no-inv',
+    'with-deps:i',
+    'max-chars=i',
     'check',
+    'index',
     'out=s',
     'profile=s',
     'json',
@@ -33,7 +36,8 @@ usage(0) if $opts{help};
 my %allowed = (
     search             => [qw(limit json)],
     outline            => [qw(json)],
-    read               => [qw(compact no-inv json)],
+    read               => [qw(compact no-inv with-deps max-chars json)],
+    sync               => [qw(check index out json)],
     'refresh-manifest' => [qw(check json)],
     index              => [qw(out check json)],
     lint               => [qw(profile json)],
@@ -55,7 +59,18 @@ my $ran = eval {
         $res = P2T2C::SOT::outline_file($root, $ARGV[0]);
     } elsif ($sub eq 'read') {
         usage(2) if !@ARGV;
-        $res = P2T2C::SOT::read_clauses($root, \@ARGV, compact => $opts{compact}, no_inv => $opts{'no-inv'});
+        my $with_deps = exists $opts{'with-deps'} ? ($opts{'with-deps'} == 0 ? 1 : $opts{'with-deps'}) : 0;
+        $res = P2T2C::SOT::read_clauses(
+            $root, \@ARGV,
+            compact   => $opts{compact},
+            no_inv    => $opts{'no-inv'},
+            with_deps => $with_deps,
+            defined($opts{'max-chars'}) ? (max_chars => $opts{'max-chars'}) : (),
+        );
+    } elsif ($sub eq 'sync') {
+        usage(2) if @ARGV;
+        $res = P2T2C::SOT::sync_sot($root, check => $opts{check}, index => $opts{index}, out => $opts{out});
+        $exit_code = 1 if $res->{state} eq 'stale' || $res->{state} eq 'failed';
     } elsif ($sub eq 'refresh-manifest') {
         usage(2) if @ARGV;
         $res = P2T2C::SOT::refresh_manifest($root, check => $opts{check});
@@ -122,6 +137,12 @@ sub format_human {
                 push @out, sprintf('- %s (%dc): %s:%d', $d->{id}, $d->{chars}, $d->{path}, $d->{line});
             }
         }
+        if (@{ $data->{truncated_dependencies} || [] }) {
+            push @out, 'Dependencies skipped due to --max-chars budget:';
+            for my $d (@{ $data->{truncated_dependencies} }) {
+                push @out, sprintf('- %s (%dc): %s:%d', $d->{id}, $d->{chars}, $d->{path}, $d->{line});
+            }
+        }
         if (@{ $data->{decision_dependencies} }) {
             push @out, 'Decision references (DEC, read on demand):';
             for my $d (@{ $data->{decision_dependencies} }) {
@@ -133,6 +154,21 @@ sub format_human {
             push @out, "- $_" for @{ $data->{unresolved_references} };
         }
         return join("\n", @out) . "\n";
+    }
+    if ($action eq 'sync') {
+        my @lines;
+        my $m = $data->{manifest};
+        push @lines, sprintf('Manifest: %s (added=%d, updated=%d, removed=%d)',
+            $m->{state}, scalar(@{ $m->{added} }), scalar(@{ $m->{updated} }), scalar(@{ $m->{removed} }));
+        if ($data->{index}) {
+            my $ix = $data->{index};
+            push @lines, sprintf('Index: %s (%s, %d chars, ~%d tok)', $ix->{state}, $ix->{path}, $ix->{chars}, $ix->{est_tokens});
+        }
+        push @lines, "WARNING: $_" for @{ $data->{warnings} };
+        push @lines, "ERROR: $_"   for @{ $data->{errors} };
+        push @lines, sprintf('SOT sync %s (errors=%d, warnings=%d).',
+            $data->{state}, scalar(@{ $data->{errors} }), scalar(@{ $data->{warnings} }));
+        return join("\n", @lines) . "\n";
     }
     if ($action eq 'refresh-manifest') {
         return sprintf("SOT manifest %s (added=%d, updated=%d, removed=%d).\n",
@@ -159,7 +195,8 @@ sub usage {
 Usage:
   p2t2c sot search <query...> [--limit N] [--json]
   p2t2c sot outline <docs/sot/...md> [--json]
-  p2t2c sot read <ID...> [--compact] [--no-inv] [--json]
+  p2t2c sot read <ID...> [--compact] [--no-inv] [--with-deps [1|2]] [--max-chars N] [--json]
+  p2t2c sot sync [--check] [--index] [--out PATH] [--json]
   p2t2c sot refresh-manifest [--check] [--json]
   p2t2c sot index [--out PATH] [--check] [--json]
   p2t2c sot lint [--profile off|advisory|strict] [--json]

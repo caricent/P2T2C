@@ -1,4 +1,5 @@
-# Project-owned compact overlay. Managed defaults live in .p2t2c/defaults.yaml.
+# Project-owned compact configuration. Managed legacy defaults live in .p2t2c/defaults.yaml (open 0.14.x CPK/run only).
+# Active core work follows P2T2C_AGENTS.md and docs/sot/**.
 project:
   name: "YourProject"
   description: "Replace with the project description"
@@ -7,19 +8,3 @@ project:
 
 workflow:
   profile: "p2t2c-core-v1"
-
-methodology:
-  profile: "p2t2c-adaptive-v2"
-  enforcement: "advisory"
-  tdd: "risk_aware"
-  debugging: "root_cause_first"
-  review:
-    r1_production_code: "required"
-    r2: "required"
-  isolation: "auto"
-  parallel_execution: "owned_isolated_only"
-  fan_out: "controller_only"
-  wait_strategy: "event_driven"
-
-# Omit inherited sections. If overriding methodology, verification, or path
-# mapping, declare the complete controlled section; partial overrides fail.

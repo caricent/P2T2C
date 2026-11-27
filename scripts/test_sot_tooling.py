@@ -279,6 +279,46 @@ class SotToolingTests(unittest.TestCase):
         self.assertEqual(off['state'], 'passed')
         self.assertEqual(off['warnings'], [])
 
+    def test_sot_sync_and_read_with_deps_budget(self):
+        self.seed_sample_sot()
+        # read --with-deps expands depth-1 RULE dependency in one call while leaving DEC on demand
+        r1 = self.run_sot('read', 'RULE-ARCH-118-001', '--compact', '--with-deps')
+        ids = [c['id'] for c in r1['clauses']]
+        self.assertIn('INV-ARCH', ids)
+        self.assertIn('RULE-ARCH-118-001', ids)
+        self.assertIn('RULE-PROD-103B-001', ids)
+        self.assertNotIn('DEC-PROD-115-005', ids)
+        self.assertEqual(r1['with_deps'], 1)
+        self.assertEqual(r1['rule_dependencies'], [])
+        self.assertEqual([d['id'] for d in r1['decision_dependencies']], ['DEC-PROD-115-005'])
+        self.assertEqual(r1['truncated_dependencies'], [])
+
+        # Tight --max-chars budget skips expanding dependency and reports it cleanly
+        r_budget = self.run_sot('read', 'RULE-ARCH-118-001', '--compact', '--with-deps', '1', '--max-chars', '20')
+        self.assertNotIn('RULE-PROD-103B-001', [c['id'] for c in r_budget['clauses']])
+        self.assertEqual([d['id'] for d in r_budget['truncated_dependencies']], ['RULE-PROD-103B-001'])
+
+        # sot sync refreshes manifest + derived index and validates core integrity in one step
+        (self.root / '.p2t2c/sot_policy.yaml').write_text(
+            'schema_version: 1\nsot_policy:\n  mode: advisory\n  derived_index_path: "docs/sot/INDEX.md"\n',
+            encoding='utf-8',
+        )
+        prod = self.root / 'docs/sot/product/PRODUCT.md'
+        prod.write_text(prod.read_text(encoding='utf-8') + '\n## RULE-PROD-200-001: Refund Window\n\nRefunds within 7 days.\n', encoding='utf-8')
+        chk_stale = self.run_sot('sync', '--check', code=1)
+        self.assertEqual(chk_stale['state'], 'stale')
+        synced = self.run_sot('sync', code=0)
+        self.assertEqual(synced['state'], 'synced')
+        self.assertEqual(synced['manifest']['state'], 'updated')
+        self.assertEqual(synced['index']['state'], 'generated')
+        self.assertEqual(self.run_sot('sync', '--check', code=0)['state'], 'current')
+
+        # Core integrity failure makes sot sync exit 1 with state=failed
+        prod.write_text(prod.read_text(encoding='utf-8') + '\nBroken ref RULE-GHOST-404.\n', encoding='utf-8')
+        failed = self.run_sot('sync', code=1)
+        self.assertEqual(failed['state'], 'failed')
+        self.assertTrue(any('RULE-GHOST-404' in e for e in failed['errors']))
+
 
 if __name__ == '__main__':
     suite = unittest.defaultTestLoader.loadTestsFromTestCase(SotToolingTests)

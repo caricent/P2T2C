@@ -155,6 +155,42 @@ sub section {
     return$text;
 }
 
+sub inline_string_list {
+    my ($path,$field,$raw)=@_;
+    $raw//=q(); $raw=~s/^\s+|\s+$//g;
+    fail("$path $field must be an inline YAML array") if $raw!~/\A\[(.*)\]\z/s;
+    my $inner=$1; $inner=~s/^\s+|\s+$//g;
+    fail("$path $field cannot be empty") if $inner eq q();
+    my @items;
+    my $rest=$inner;
+    while ($rest ne q()) {
+        if ($rest=~/\A"((?:\\.|[^"\\])*)"\s*(?:,\s*|\z)/) {
+            my $v=eval{JSON::PP->new->allow_nonref(1)->decode("\"$1\"")};
+            fail("$path $field has invalid quoted item") if $@||ref($v)||$v eq q();
+            push @items,$v; $rest=substr($rest,$+[0]);
+        } elsif ($rest=~/\A'((?:''|[^'])*)'\s*(?:,\s*|\z)/) {
+            my $v=$1; $v=~s/''/'/g;
+            fail("$path $field has empty item") if $v eq q();
+            push @items,$v; $rest=substr($rest,$+[0]);
+        } else {
+            fail("$path $field must contain quoted string elements");
+        }
+    }
+    fail("$path $field cannot be empty") if !@items;
+    return \@items;
+}
+
+sub optional_section {
+    my($path,$body,@names)=@_;
+    my$re=join q(|),map{quotemeta($_)}@names;
+    my@matches=$body=~/^##\s+(?:$re)\s*\n(.*?)(?=^##\s+|\z)/gms;
+    return undef if @matches==0;
+    fail("$path must contain at most one section: $names[0]") if @matches>1;
+    my$text=$matches[0];$text=~s/^\s+|\s+$//g;
+    fail("$path section is empty: $names[0]") if $text eq q();
+    return$text;
+}
+
 sub validate_proposal {
     my($path,$allow_legacy,$require_current)=@_;
     fail("proposal path is invalid: $path") if $path!~m{\Adocs/proposals/(SP-[0-9]{8}-[a-z0-9]+(?:-[a-z0-9]+)*)\.md\z};
@@ -167,7 +203,7 @@ sub validate_proposal {
     my$version=$rawfm->{schema_version}//q();my$compact=$version eq '2';
     fail("$path has unsupported proposal schema_version") if $version!~/\A[12]\z/;
     push @required,qw(shape work_status) if $compact;
-    exact_fields($path,$fm,\@required,[]);
+    exact_fields($path,$fm,\@required,[qw(truth_refs truth_digests)]);
     fail("$path artifact must be proposal") if $fm->{artifact}ne'proposal';
     fail("$path id does not match filename") if $fm->{id}ne$path_id;
     fail("$path status must be proposed or approved") if $fm->{status}!~/\A(?:proposed|approved)\z/;
@@ -176,47 +212,77 @@ sub validate_proposal {
     fail("$path decision_ref is unsafe") if !defined($fm->{decision_ref})||ref($fm->{decision_ref})||length($fm->{decision_ref})>512||$fm->{decision_ref}=~/[\x00-\x1f\x7f]/;
     if($compact){
         fail("$path compact shape must be compact") if $fm->{shape} ne 'compact';
-        fail("$path compact permits R1 only") if $fm->{risk} ne 'R1';
         fail("$path compact specs_ref must be none") if $fm->{specs_ref} ne 'none';
         fail("$path compact work_status is invalid") if $fm->{work_status}!~/\A(?:planned|in_progress|completed)\z/;
     }else{
         fail("$path specs_ref is invalid") if $fm->{specs_ref}!~m{\Adocs/specs/[0-9]{3,4}-[a-z0-9]+(?:-[a-z0-9]+)*\z};
     }
+    my $parsed_refs;
     if($fm->{risk}eq'R1'){
         fail("$path R1 decision fields are invalid") if $fm->{decision}ne'not_required'||$fm->{decision_ref}ne'none';
         fail("$path R1 Truth fields must be none") if $fm->{truth_ref}ne'none'||$fm->{truth_digest}ne'none';
+        fail("$path R1 truth_refs must be none when present") if exists($fm->{truth_refs})&&$fm->{truth_refs}ne'none';
+        fail("$path R1 truth_digests must be none when present") if exists($fm->{truth_digests})&&$fm->{truth_digests}ne'none';
     } else {
         fail("$path R2 decision must be pending or approved") if $fm->{decision}!~/\A(?:pending|approved)\z/;
         fail("$path R2 truth_ref must point into docs/sot") if $fm->{truth_ref}!~m{\Adocs/sot/[A-Za-z0-9._/-]+\.md\z};
+        if(exists($fm->{truth_refs})&&$fm->{truth_refs}ne'none'){
+            $parsed_refs=inline_string_list($path,'truth_refs',$rawfm->{truth_refs});
+            my %seen_ref;
+            for my $r (@$parsed_refs){
+                fail("$path R2 truth_refs entry must point into docs/sot: $r") if $r!~m{\Adocs/sot/[A-Za-z0-9._/-]+\.md\z};
+                fail("$path R2 truth_refs contains duplicate path: $r") if $seen_ref{$r}++;
+            }
+            fail("$path R2 truth_ref must match the first truth_refs entry") if $parsed_refs->[0] ne $fm->{truth_ref};
+        }
         if($fm->{decision}eq'pending'){
             fail("$path pending decision_ref/truth_digest must be none") if $fm->{decision_ref}ne'none'||$fm->{truth_digest}ne'none';
+            fail("$path pending truth_digests must be none when present") if exists($fm->{truth_digests})&&$fm->{truth_digests}ne'none';
             fail("$path pending R2 cannot be approved") if $fm->{status}eq'approved';
         } else {
             fail("$path approved R2 requires decision_ref") if $fm->{decision_ref}eq'none';
-            fail("$path approved R2 truth_ref cannot target history") if $fm->{truth_ref}=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z}i;
-            safe_rel($fm->{truth_ref},0,q(Truth));
-            fail("$path approved R2 truth_digest is invalid") if $fm->{truth_digest}!~$DIGEST;
-            if($require_current){my$manifest=read_safe('docs/sot/manifest.yaml',q(Truth manifest));my($declared)=$manifest=~/^\s*-\s+path:\s*"\Q$fm->{truth_ref}\E"\s*\n\s+sha256:\s*"([0-9a-f]{64})"\s*$/m;
-                fail("$path approved R2 truth_ref is not indexed by the SOT manifest")if!defined$declared;
-                fail("$path approved R2 truth_digest differs from the SOT manifest")if$declared ne$fm->{truth_digest};
-                fail("$path approved R2 Truth digest is stale")if sha256_hex(read_safe($fm->{truth_ref},q(Truth)))ne$fm->{truth_digest};}
+            my @pairs;
+            if(defined $parsed_refs){
+                fail("$path approved R2 with truth_refs requires truth_digests") if !exists($fm->{truth_digests})||$fm->{truth_digests}eq'none';
+                my $parsed_digs=inline_string_list($path,'truth_digests',$rawfm->{truth_digests});
+                fail("$path R2 truth_refs and truth_digests count mismatch") if @$parsed_digs != @$parsed_refs;
+                fail("$path R2 truth_digest must match the first truth_digests entry") if $parsed_digs->[0] ne $fm->{truth_digest};
+                for my $i (0..$#$parsed_refs){ push @pairs,[$parsed_refs->[$i],$parsed_digs->[$i]] }
+            } else {
+                fail("$path approved R2 truth_digests requires truth_refs") if exists($fm->{truth_digests})&&$fm->{truth_digests}ne'none';
+                @pairs=([$fm->{truth_ref},$fm->{truth_digest}]);
+            }
+            my $check_current=$require_current && (!$compact || $fm->{work_status} ne 'completed');
+            my $manifest=$check_current ? read_safe('docs/sot/manifest.yaml',q(Truth manifest)) : undef;
+            for my $pair (@pairs){
+                my($tref,$tdig)=@$pair;
+                fail("$path approved R2 truth_ref cannot target history") if $tref=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z}i;
+                safe_rel($tref,0,q(Truth));
+                fail("$path approved R2 truth_digest is invalid") if $tdig!~$DIGEST;
+                if($check_current){
+                    my($declared)=$manifest=~/^\s*-\s+path:\s*"\Q$tref\E"\s*\n\s+sha256:\s*"([0-9a-f]{64})"\s*$/m;
+                    fail("$path approved R2 truth_ref is not indexed by the SOT manifest") if !defined $declared;
+                    fail("$path approved R2 truth_digest differs from the SOT manifest") if $declared ne $tdig;
+                    fail("$path approved R2 Truth digest is stale") if sha256_hex(read_safe($tref,q(Truth))) ne $tdig;
+                }
+            }
         }
     }
     if($compact){
         my$machine=without_fences($body);
         my$entries=$machine=~/^##\s+(?:Tasks|任务)\s*$/m ? task_entries($path,$machine) : [];
         my$completion=completion($path,$machine);
-        my$doc={path=>$path,fm=>$fm,body=>$body,raw=>$raw,shape=>'compact',entries=>$entries,completion=>$completion};
+        my$doc={path=>$path,fm=>$fm,body=>$body,raw=>$raw,shape=>'compact',entries=>$entries,completion=>$completion,truth_refs=>$parsed_refs};
         assert_compact_complete($doc) if $fm->{work_status} eq 'completed';
         return $doc;
     }
     section($path,$body,q(Why),q(为什么));
     section($path,$body,q(What changes),q(变更内容));
-    section($path,$body,q(Non-goals),q(非目标));
+    optional_section($path,$body,q(Non-goals),q(非目标));
     section($path,$body,q(Observable outcomes),q(可观察结果));
     section($path,$body,q(Truth impact),q(Truth 影响));
     section($path,$body,q(Decision),q(决策));
-    return{path=>$path,fm=>$fm,body=>$body,raw=>$raw,shape=>'standard'};
+    return{path=>$path,fm=>$fm,body=>$body,raw=>$raw,shape=>'standard',truth_refs=>$parsed_refs};
 }
 
 sub without_fences {
@@ -236,6 +302,7 @@ sub assert_compact_complete {
     my($doc)=@_;my($path,$fm,$c)=@{$doc}{qw(path fm completion)};
     fail("$path cannot complete from planned status") if $fm->{work_status} eq 'planned';
     fail("$path proposal is not approved") if $fm->{status} ne 'approved';
+    fail("$path R2 decision is still pending") if $fm->{risk} eq 'R2' && $fm->{decision} ne 'approved';
     fail("$path contains incomplete tasks") if grep {$_->{state} eq ' '} @{$doc->{entries}};
     fail("$path records failed tests") if $c->{Tests} eq 'failed';
     fail("$path records unresolved Verify Critical") if $c->{Verify} eq 'critical';
@@ -257,10 +324,10 @@ sub validate_design {
     fail("$path proposal points to a different specs directory") if $proposal->{fm}{specs_ref}ne$dir;
     section($path,$body,q(Context references),q(上下文引用));
     section($path,$body,q(Technical decisions),q(技术决策));
-    section($path,$body,q(Interfaces and data flow),q(接口与数据流));
-    section($path,$body,q(Data or migration design),q(数据或迁移设计));
-    section($path,$body,q(Risks and trade-offs),q(风险与权衡));
-    section($path,$body,q(Open questions),q(未决问题));
+    optional_section($path,$body,q(Interfaces and data flow),q(接口与数据流));
+    optional_section($path,$body,q(Data or migration design),q(数据或迁移设计));
+    optional_section($path,$body,q(Risks and trade-offs),q(风险与权衡));
+    optional_section($path,$body,q(Open questions),q(未决问题));
     return{path=>$path,dir=>$dir,fm=>$fm,proposal=>$proposal,body=>$body,raw=>$raw};
 }
 
@@ -287,11 +354,22 @@ sub task_entries {
 sub completion {
     my($path,$body)=@_;my$text=section($path,$body,q(Completion),q(完成记录));
     my%value;
-    for my$key(qw(Tests Verify Known_blockers Dangerous_operations Authorization_ref Summary)){
+    for my$key(qw(Tests Verify Known_blockers Summary)){
         my$label=$key;$label=~s/_/ /g;
         my@v=$text=~/^-\s+\Q$label\E:\s*(.+?)\s*$/gmi;
         fail("$path Completion must contain exactly one $label") if @v!=1||$v[0]eq q();
         $value{$key}=$v[0];
+    }
+    for my$key(qw(Dangerous_operations Authorization_ref)){
+        my$label=$key;$label=~s/_/ /g;
+        my@v=$text=~/^-\s+\Q$label\E:\s*(.+?)\s*$/gmi;
+        fail("$path Completion repeats $label") if @v>1;
+        if(@v==1){
+            fail("$path Completion $label is empty") if $v[0]eq q();
+            $value{$key}=$v[0];
+        } else {
+            $value{$key}='none';
+        }
     }
     fail("$path Tests value is invalid") if $value{Tests}!~/\A(?:not_run|passed|failed)\z/;
     fail("$path Verify value is invalid") if $value{Verify}!~/\A(?:not_run|clear|critical)\z/;

@@ -34,22 +34,52 @@
       ]
     },
     "risk": {
-      "const": "R1"
+      "enum": [
+        "R1",
+        "R2"
+      ]
     },
     "decision": {
-      "const": "not_required"
+      "enum": [
+        "not_required",
+        "pending",
+        "approved"
+      ]
     },
     "decision_ref": {
-      "const": "none"
+      "type": "string",
+      "minLength": 1
     },
     "specs_ref": {
       "const": "none"
     },
     "truth_ref": {
-      "const": "none"
+      "type": "string",
+      "minLength": 1
     },
     "truth_digest": {
-      "const": "none"
+      "oneOf": [
+        { "const": "none" },
+        { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+      ]
+    },
+    "truth_refs": {
+      "oneOf": [
+        { "const": "none" },
+        {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^docs/sot/[A-Za-z0-9._/-]+\\.md$" }
+        }
+      ]
+    },
+    "truth_digests": {
+      "oneOf": [
+        { "const": "none" },
+        {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9a-f]{64}$" }
+        }
+      ]
     },
     "shape": {
       "const": "compact"

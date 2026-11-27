@@ -693,15 +693,27 @@ sub outline_file {
 sub read_clauses {
     my ($root, $ids, %opts) = @_;
     fail("at least one RULE/DEC/INV ID is required") if !ref($ids) || !@$ids;
-    my $compact = $opts{compact} ? 1 : 0;
-    my $no_inv  = $opts{no_inv}  ? 1 : 0;
+    my $compact   = $opts{compact}   ? 1 : 0;
+    my $no_inv    = $opts{no_inv}    ? 1 : 0;
+    my $with_deps = $opts{with_deps} // 0;
+    fail("with-deps depth must be 0, 1, or 2") if $with_deps !~ /\A[012]\z/;
+    my $max_chars = $opts{max_chars};
+    if (defined $max_chars) {
+        fail("max-chars must be a positive integer") if $max_chars !~ /\A[1-9][0-9]*\z/;
+    } else {
+        $max_chars = $with_deps > 0 ? 24000 : 0;
+    }
 
     my $idx = build_index($root);
     my %emitted;
     my %shown_ids;
     my @clauses;
+    my $total_chars = 0;
+    my @truncated_deps;
+    my %truncated_seen;
 
-    for my $id (@$ids) {
+    my $emit_id = sub {
+        my ($id, $is_dep) = @_;
         my $found = $idx->{by_id}{$id} || [];
         fail("expected one active definition of $id; found " . scalar(@$found)) if @$found != 1;
         my $unit = $found->[0];
@@ -738,12 +750,34 @@ sub read_clauses {
         }
 
         my @sequence = (@invs, @scopes, $unit, @desc);
+        my $dedup = $compact || $is_dep;
+        if ($is_dep && $max_chars > 0) {
+            my $add_chars = 0;
+            for my $u (@sequence) {
+                my $key = "$rel:$u->{order}";
+                next if $dedup && $emitted{$key};
+                $add_chars += $u->{chars};
+            }
+            if ($add_chars > 0 && ($total_chars + $add_chars) > $max_chars) {
+                if (!$truncated_seen{$id}++) {
+                    push @truncated_deps, {
+                        id    => $id,
+                        path  => $rel,
+                        line  => $unit->{line},
+                        chars => $unit->{chars},
+                    };
+                }
+                return 0;
+            }
+        }
+        my @newly_added;
         for my $u (@sequence) {
             my $key = "$rel:$u->{order}";
-            next if $compact && $emitted{$key};
+            next if $dedup && $emitted{$key};
             $emitted{$key} = 1;
             $shown_ids{ $u->{id} } = 1 if defined $u->{id};
-            push @clauses, {
+            $total_chars += $u->{chars};
+            my $item = {
                 id    => $u->{id} // '-',
                 kind  => $u->{kind},
                 path  => $rel,
@@ -752,6 +786,33 @@ sub read_clauses {
                 title => $u->{title},
                 text  => $u->{text},
             };
+            push @clauses, $item;
+            push @newly_added, $item;
+        }
+        return \@newly_added;
+    };
+
+    my @frontier;
+    for my $id (@$ids) {
+        my $added = $emit_id->($id, 0);
+        push @frontier, @$added if ref($added) eq 'ARRAY';
+    }
+
+    if ($with_deps > 0) {
+        for my $hop (1 .. $with_deps) {
+            last if !@frontier;
+            my $frontier_text = join("\n", map { $_->{text} } @frontier);
+            my $refs = extract_all_references($frontier_text);
+            my @next_frontier;
+            for my $ref (@$refs) {
+                next if $shown_ids{$ref};
+                next if $ref =~ /\ADEC-/;
+                my $found = $idx->{by_id}{$ref} || [];
+                next if @$found != 1;
+                my $added = $emit_id->($ref, 1);
+                push @next_frontier, @$added if ref($added) eq 'ARRAY';
+            }
+            @frontier = @next_frontier;
         }
     }
 
@@ -780,14 +841,16 @@ sub read_clauses {
     }
 
     return {
-        schema_version        => 1,
-        action                => 'read',
-        requested_ids         => $ids,
-        compact               => $compact ? $JSON->true : $JSON->false,
-        clauses               => \@clauses,
-        rule_dependencies     => \@rule_deps,
-        decision_dependencies => \@dec_deps,
-        unresolved_references => \@missing_deps,
+        schema_version         => 1,
+        action                 => 'read',
+        requested_ids          => $ids,
+        compact                => $compact ? $JSON->true : $JSON->false,
+        with_deps              => int($with_deps),
+        clauses                => \@clauses,
+        rule_dependencies      => \@rule_deps,
+        decision_dependencies  => \@dec_deps,
+        truncated_dependencies => \@truncated_deps,
+        unresolved_references  => \@missing_deps,
     };
 }
 
@@ -1204,6 +1267,46 @@ sub lint_sot {
         state          => @errors ? 'failed' : (@warnings ? 'warnings' : 'passed'),
         errors         => \@errors,
         warnings       => \@warnings,
+    };
+}
+
+sub sync_sot {
+    my ($root, %opts) = @_;
+    my $check = $opts{check} ? 1 : 0;
+    my $policy = load_policy($root);
+    my $m_res = refresh_manifest($root, check => $check);
+
+    my $should_index = $opts{index}
+        || (defined($opts{out}) && $opts{out} ne '')
+        || (($policy->{derived_index_path} // 'none') ne 'none');
+    my $idx_res;
+    if ($should_index) {
+        $idx_res = build_or_check_index($root, out => $opts{out}, check => $check);
+    }
+
+    my ($core_errors, $core_warnings) = check_core_integrity($root);
+    my $is_stale = ($m_res->{state} eq 'stale') || ($idx_res && $idx_res->{state} eq 'stale');
+    my $changed  = ($m_res->{state} eq 'updated') || ($idx_res && $idx_res->{state} eq 'generated');
+    my $state;
+    if (@$core_errors) {
+        $state = 'failed';
+    } elsif ($check && $is_stale) {
+        $state = 'stale';
+    } elsif (!$check && $changed) {
+        $state = 'synced';
+    } else {
+        $state = 'current';
+    }
+
+    return {
+        schema_version => 1,
+        action         => 'sync',
+        check          => $check ? $JSON->true : $JSON->false,
+        state          => $state,
+        manifest       => $m_res,
+        index          => $idx_res,
+        errors         => $core_errors,
+        warnings       => $core_warnings,
     };
 }
 

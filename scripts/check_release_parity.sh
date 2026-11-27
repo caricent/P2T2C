@@ -309,7 +309,8 @@ project_overlay_diff="$(diff -u \
 }
 
 for root in "$en" "$cn"; do
-  grep -q '^version: "0.17.0"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.17.0"
+  grep -q '^version: "0.18.0"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.18.0"
+  grep -q 'compact_status: "stable"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not mark compact_status stable"
   grep -q 'sot_manifest_ownership: "project_owned_initialized_on_fresh_install_not_release_managed"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare project-owned SOT manifest"
   cmp -s "$root/docs/sot/manifest.yaml" "$root/.p2t2c/templates/truth/manifest.example.yaml" || error "$root docs/sot/manifest.yaml differs from manifest seed template"
   grep -q 'managed_files: ".p2t2c/managed-files.txt"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare managed-files.txt"
@@ -324,7 +325,9 @@ for root in "$en" "$cn"; do
   grep -q 'source_checksums_required_before_apply: true' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not require source checksum verification"
   grep -q 'profile: "p2t2c-core-v1"' "$root/.p2t2c/templates/project_config.example.yaml" || error "$root new-install config is not core-v1"
   grep -q 'profile: "p2t2c-adaptive-v2"' "$root/.p2t2c/defaults.yaml" || error "$root managed defaults do not preserve adaptive-v2 upgrades"
-  grep -q 'enforcement: "advisory"' "$root/.p2t2c/templates/project_config.example.yaml" || error "$root new-install config is not advisory"
+  if grep -q '^methodology:' "$root/.p2t2c/templates/project_config.example.yaml"; then
+    error "$root new-install config duplicates legacy methodology block"
+  fi
   grep -q 'enforcement: "required"' "$root/.p2t2c/project_config.yaml" || error "$root release project config is not required"
   grep -q 'id: "release-smoke"' "$root/.p2t2c/project_config.yaml" || error "$root full profile omits root release smoke"
   grep -q 'run: "bash ../scripts/release_smoke_test.sh --suite all --jobs 3 --pre-close-work-id {work_id}"' "$root/.p2t2c/project_config.yaml" || error "$root release smoke command differs"
@@ -355,6 +358,7 @@ for root in "$en" "$cn"; do
   [[ -f "$root/.p2t2c/migrations/0.14.1-to-0.15.0.md" ]] || error "$root missing 0.14.1-to-0.15.0 migration"
   [[ -f "$root/.p2t2c/migrations/0.15.0-to-0.16.0.md" ]] || error "$root missing 0.15.0-to-0.16.0 migration"
   [[ -f "$root/.p2t2c/migrations/0.16.0-to-0.17.0.md" ]] || error "$root missing 0.16.0-to-0.17.0 migration"
+  [[ -f "$root/.p2t2c/migrations/0.17.0-to-0.18.0.md" ]] || error "$root missing 0.17.0-to-0.18.0 migration"
   [[ -x "$root/.p2t2c/bin/p2t2c" ]] || error "$root dispatcher is missing or not executable"
   [[ -x "$root/.p2t2c/bin/p2t2c_sot.pl" && -f "$root/.p2t2c/lib/P2T2C/SOT.pm" ]] || error "$root native SOT tooling is missing"
   [[ -f "$root/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || error "$root governance history is missing from docs/sot/_history/governance/"

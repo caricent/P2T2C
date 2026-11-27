@@ -15,6 +15,10 @@ sub spec_id {
     my($value)=@_;fail('invalid spec id') if !defined($value)||$value!~/\A[0-9]{3,4}-[a-z0-9]+(?:-[a-z0-9]+)*\z/;
     return $value;
 }
+sub yaml_list {
+    my($items)=@_;
+    return '['.join(', ',map { my $s=$_; $s=~s/\\/\\\\/g; $s=~s/"/\\"/g; '"'.$s.'"' } @$items).']';
+}
 
 sub work {
     my($identity,$ready,$inside_transaction)=@_;
@@ -22,7 +26,10 @@ sub work {
     P2T2C::DocumentTransactions::assert_no_pending($identity) if !$inside_transaction;
     my $p=P2T2C::Documents::validate_proposal($path,0,0);
     if ($p->{shape} eq 'compact') {
-        P2T2C::Documents::assert_compact_complete($p) if $ready;
+        if ($ready) {
+            $p=P2T2C::Documents::validate_proposal($path,0,1) if $p->{fm}{work_status} ne 'completed';
+            P2T2C::Documents::assert_compact_complete($p);
+        }
         return {proposal=>$p,record=>$p,path=>$path,shape=>'compact',status=>$p->{fm}{work_status},document_schema_version=>2};
     }
     my $dir=$p->{fm}{specs_ref};my $tasks=P2T2C::Documents::validate_tasks("$dir/tasks.md",$ready||0);
@@ -34,6 +41,7 @@ sub public_work {
     my($w)=@_;
     my $out={proposal=>$w->{proposal}{path},record=>$w->{path},shape=>$w->{shape},work_status=>$w->{status},document_schema_version=>$w->{document_schema_version},source_digest=>sha256_hex($w->{proposal}{raw}),record_digest=>sha256_hex($w->{record}{raw})};
     @{$out}{qw(spec tasks design)}=($w->{spec},$w->{path},$w->{record}{fm}{design}) if $w->{shape} eq 'standard';
+    $out->{truth_refs}=$w->{proposal}{truth_refs} if ref($w->{proposal}{truth_refs}) eq 'ARRAY' && @{$w->{proposal}{truth_refs}};
     return $out;
 }
 
@@ -79,10 +87,38 @@ sub field {
     return $head.$body;
 }
 
+sub upsert_field {
+    my($raw,$key,$value,$after_key)=@_;
+    my($head,$body)=$raw=~/\A(---\r?\n.*?)(\r?\n---.*)\z/s;
+    fail('malformed frontmatter') if !defined $head;
+    if ($head=~/^\Q$key\E:/m) {
+        $head=~s/^\Q$key\E:[^\r\n]*/$key: $value/m;
+        return $head.$body;
+    }
+    my $eol=($head=~/\r\n/)?"\r\n":"\n";
+    if (defined($after_key) && $head=~/^\Q$after_key\E:[^\r\n]*/m) {
+        $head=~s/^(\Q$after_key\E:[^\r\n]*)/$1$eol$key: $value/m;
+    } else {
+        $head.="$eol$key: $value";
+    }
+    return $head.$body;
+}
+
+sub remove_field {
+    my($raw,$key)=@_;
+    my($head,$body)=$raw=~/\A(---\r?\n.*?)(\r?\n---.*)\z/s;
+    fail('malformed frontmatter') if !defined $head;
+    $head=~s/\r?\n\Q$key\E:[^\r\n]*//mg;
+    return $head.$body;
+}
+
 sub validate_candidates {
-    my($identity,$map)=@_;
+    my($identity,$map,$require_current)=@_;
     local $P2T2C::Documents::READ_OVERLAY=$map;
     my $w=work($identity,0,1);
+    if ($require_current) {
+        P2T2C::Documents::validate_proposal(proposal_path($identity),0,1);
+    }
     if ($w->{shape} eq 'standard' && $w->{proposal}{fm}{risk} eq 'R2' && $w->{proposal}{fm}{decision} eq 'approved') {
         P2T2C::Documents::validate_design($w->{record}{fm}{design},1);
     }
@@ -102,14 +138,26 @@ sub allocate_spec {
     return sprintf('%03d-%s',$max+1,$slug);
 }
 
+sub normalize_truth_refs {
+    my($raw_refs,$single)=@_;
+    my @list=ref($raw_refs) eq 'ARRAY' ? @$raw_refs : (defined($single)?($single):());
+    my %seen; my @out;
+    for my $r (@list) {
+        fail("invalid truth-ref path (expected docs/sot/...md): $r") if !defined($r)||$r!~m{\Adocs/sot/[A-Za-z0-9._/-]+\.md\z};
+        fail("duplicate truth-ref: $r") if $seen{$r}++;
+        push @out,$r;
+    }
+    return \@out;
+}
+
 sub create {
     my(%a)=@_;my $identity=id($a{id});my $shape=$a{shape}//'standard';my $risk=$a{risk}//'R1';
     fail('shape must be compact or standard') if $shape!~/\A(?:compact|standard)\z/;
     fail('risk must be R1 or R2') if $risk!~/\AR[12]\z/;
-    fail('compact permits R1 only') if $shape eq 'compact' && $risk ne 'R1';
     fail('compact does not allocate a spec') if $shape eq 'compact' && defined $a{spec};
-    fail('R1 does not bind a new Truth file') if $risk eq 'R1' && defined $a{truth_ref};
-    fail('R2 creation requires --truth-ref docs/sot/...md') if $risk eq 'R2' && (!defined($a{truth_ref}) || $a{truth_ref}!~m{\Adocs/sot/[A-Za-z0-9._/-]+\.md\z});
+    my $refs=normalize_truth_refs($a{truth_refs},$a{truth_ref});
+    fail('R1 does not bind a new Truth file') if $risk eq 'R1' && @$refs;
+    fail('R2 creation requires --truth-ref docs/sot/...md') if $risk eq 'R2' && !@$refs;
     return locked(sub {
         P2T2C::DocumentTransactions::recover($identity);
         my $path=proposal_path($identity);
@@ -117,19 +165,36 @@ sub create {
             my $w=work($identity,0);
             fail('existing identity has a different shape or risk') if $w->{shape} ne $shape || $w->{proposal}{fm}{risk} ne $risk;
             fail('existing identity has a different spec') if defined($a{spec}) && $a{spec} ne ($w->{spec}//q());
-            fail('existing identity has a different Truth target') if defined($a{truth_ref}) && $a{truth_ref} ne $w->{proposal}{fm}{truth_ref};
+            if (@$refs) {
+                my $existing_refs=$w->{proposal}{truth_refs} || [$w->{proposal}{fm}{truth_ref}];
+                fail('existing identity has a different Truth target') if join("\0",@$refs) ne join("\0",@$existing_refs);
+            }
             return {schema_version=>1,action=>'create',state=>'existing',idempotent=>JSON::PP::true,%{public_work($w)}};
         }
         P2T2C::DocumentTransactions::fs('check_dir','docs/proposals','proposal root');
         my(%map,@entries,$spec);
-        if ($shape eq 'compact') { $map{$path}=template('COMPACT_SP_TEMPLATE.md',$identity) }
-        else {
+        if ($shape eq 'compact') {
+            $map{$path}=template('COMPACT_SP_TEMPLATE.md',$identity);
+            if ($risk eq 'R2') {
+                for my $pair ([risk=>'R2'],[status=>'proposed'],[decision=>'pending'],[truth_ref=>$refs->[0]],[work_status=>'planned']) {
+                    $map{$path}=field($map{$path},@$pair);
+                }
+                if (@$refs > 1) {
+                    $map{$path}=upsert_field($map{$path},'truth_refs',yaml_list($refs),'truth_digest');
+                    $map{$path}=upsert_field($map{$path},'truth_digests','none','truth_refs');
+                }
+            }
+        } else {
             $spec=allocate_spec($identity,$a{spec});my $dir="docs/specs/$spec";
             fail("spec directory already exists: $dir") if exists_path($dir);
             $map{$path}=template('SP_TEMPLATE.md',$identity,$spec);
             if ($risk eq 'R2') {
-                for my $pair ([risk=>'R2'],[status=>'proposed'],[decision=>'pending'],[truth_ref=>$a{truth_ref}]) {
+                for my $pair ([risk=>'R2'],[status=>'proposed'],[decision=>'pending'],[truth_ref=>$refs->[0]]) {
                     $map{$path}=field($map{$path},@$pair);
+                }
+                if (@$refs > 1) {
+                    $map{$path}=upsert_field($map{$path},'truth_refs',yaml_list($refs),'truth_digest');
+                    $map{$path}=upsert_field($map{$path},'truth_digests','none','truth_refs');
                 }
             }
             $map{"$dir/design.md"}=template('design.md',$identity,$spec);
@@ -143,6 +208,61 @@ sub create {
             validate=>sub {validate_candidates($identity,{})});
         my $w=work($identity,0);
         return {schema_version=>1,action=>'create',state=>'created',%{public_work($w)}};
+    });
+}
+
+sub bind_truth {
+    my(%a)=@_;
+    my $identity=id($a{proposal});
+    my $decision_ref=$a{decision_ref};
+    fail('bind-truth requires --decision-ref REF') if !defined($decision_ref)||$decision_ref eq q()||length($decision_ref)>512||$decision_ref=~/[\x00-\x1f\x7f]/;
+    fail('bind-truth decision-ref must be a concrete user decision reference') if lc($decision_ref)=~/\A(?:none|pending|not_required|unknown)\z/;
+    my $override_refs=normalize_truth_refs($a{truth_refs},$a{truth_ref});
+    return locked(sub {
+        P2T2C::DocumentTransactions::recover($identity);
+        my $w=work($identity,0);
+        my $p=$w->{proposal};
+        fail('bind-truth applies to R2 proposals only') if $p->{fm}{risk} ne 'R2';
+        fail('cannot rebind a completed record') if $w->{status} eq 'completed';
+        my $refs=@$override_refs ? $override_refs : ($p->{truth_refs} || [$p->{fm}{truth_ref}]);
+        fail('bind-truth requires at least one docs/sot/...md target') if !@$refs;
+
+        my $manifest=P2T2C::Documents::read_safe('docs/sot/manifest.yaml','Truth manifest');
+        my (@digests,@bound);
+        for my $tref (@$refs) {
+            fail("bind-truth cannot target cold history: $tref") if $tref=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z}i;
+            my $bytes=P2T2C::Documents::read_safe($tref,'Truth');
+            my $actual=sha256_hex($bytes);
+            my($declared)=$manifest=~/^\s*-\s+path:\s*"\Q$tref\E"\s*\n\s+sha256:\s*"([0-9a-f]{64})"\s*$/m;
+            fail("Truth file is not indexed by docs/sot/manifest.yaml: $tref; run p2t2c sot sync first") if !defined $declared;
+            fail("SOT manifest digest is stale for $tref; run p2t2c sot sync first") if $declared ne $actual;
+            push @digests,$actual;
+            push @bound,{path=>$tref,sha256=>$actual};
+        }
+
+        my $updated=$p->{raw};
+        $updated=field($updated,'status','approved');
+        $updated=field($updated,'decision','approved');
+        $updated=field($updated,'decision_ref',$decision_ref);
+        $updated=field($updated,'truth_ref',$refs->[0]);
+        $updated=field($updated,'truth_digest',$digests[0]);
+        if (@$refs > 1) {
+            $updated=upsert_field($updated,'truth_refs',yaml_list($refs),'truth_digest');
+            $updated=upsert_field($updated,'truth_digests',yaml_list(\@digests),'truth_refs');
+        } else {
+            $updated=remove_field($updated,'truth_refs');
+            $updated=remove_field($updated,'truth_digests');
+        }
+        if ($w->{shape} eq 'compact' && $p->{fm}{work_status} eq 'planned') {
+            $updated=field($updated,'work_status','in_progress');
+        }
+        my %map=($p->{path}=>$updated);
+        validate_candidates($identity,\%map,1);
+        P2T2C::DocumentTransactions::run(action=>'bind_truth',proposal_id=>$identity,
+            entries=>[{path=>$p->{path},before=>$p->{raw},after=>$updated}],
+            validate=>sub {validate_candidates($identity,{},1)});
+        my $after=work($identity,0);
+        return {schema_version=>1,action=>'bind-truth',state=>'bound',bound_truth=>\@bound,%{public_work($after)}};
     });
 }
 
@@ -242,14 +362,16 @@ sub runtime_capabilities {
     my($runtime)=@_;
     fail('runtime directory is required') if !defined($runtime)||!-d$runtime||-l$runtime;
     my $supports_compact=0;
+    my $supports_compact_r2=0;
     my $supports_standard=-f "$runtime/.p2t2c/bin/p2t2c_documents.pl" && -f "$runtime/.p2t2c/lib/P2T2C/Documents.pm";
     my $manifest="$runtime/.p2t2c/manifest.yaml";
     if (-f $manifest && !-l $manifest) {
         open my $fh,'<',$manifest or fail('cannot read runtime capabilities');local $/;my $raw=<$fh>;close $fh;
         $supports_standard=1 if $raw=~/^  (?:document_formats: "[^"\n]*standard-v1[^"\n]*"|new_work_profile: "p2t2c-core-v1")\s*$/m;
         $supports_compact=1 if $raw=~/^  document_formats: "standard-v1,compact-v2"\s*$/m;
+        $supports_compact_r2=1 if $raw=~/^  compact_status: "stable"\s*$/m;
     }
-    return {standard=>$supports_standard?1:0,compact=>$supports_compact?1:0};
+    return {standard=>$supports_standard?1:0,compact=>$supports_compact?1:0,compact_r2=>$supports_compact_r2?1:0};
 }
 
 sub assert_runtime_compatible {
@@ -261,7 +383,14 @@ sub assert_runtime_compatible {
         opendir(my $dh,'docs/proposals') or fail('cannot inspect formats for downgrade');my @names=sort grep {/^SP-.*\.md$/} readdir $dh;closedir $dh;
         for my $name (@names) {
             my $path="docs/proposals/$name";my $p=P2T2C::Documents::validate_proposal($path,1,0);
-            push @blocked,$path if !$p->{legacy} && (($p->{fm}{schema_version} eq '1' && !$cap->{standard}) || ($p->{fm}{schema_version} eq '2' && !$cap->{compact}));
+            next if $p->{legacy};
+            my $needs_v1 = $p->{fm}{schema_version} eq '1' && !$cap->{standard};
+            my $needs_v2 = $p->{fm}{schema_version} eq '2' && !$cap->{compact};
+            my $needs_018 = !$cap->{compact_r2} && (
+                ($p->{fm}{schema_version} eq '2' && $p->{fm}{risk} eq 'R2')
+                || (ref($p->{truth_refs}) eq 'ARRAY' && @{$p->{truth_refs}})
+            );
+            push @blocked,$path if $needs_v1 || $needs_v2 || $needs_018;
         }
     }
     fail('target runtime cannot read these records (completed included): '.join(', ',@blocked)) if @blocked;

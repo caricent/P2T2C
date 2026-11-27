@@ -1,15 +1,14 @@
 ---
 name: p2t2c-core
-description: Advance core work within explicit goals, rules, and authorization; read/update SOT precisely, choose records as needed, complete necessary checks, and archive safely.
+description: Deliver current core work within clear goals, SOT rules, and authorization; scale SOT reads to corpus size, choose R1-Direct, compact, or standard records, run impact-appropriate checks, and finish safely.
 ---
 
 # P2T2C Core
 
-- Use P2T2C_AGENTS.md and applicable SOT to choose methods; no mandatory method chain.
-- Read SOT via a derived index (when present) and `p2t2c sot search|outline|read --compact`. When editing SOT, keep single-domain ownership, revise in place, centralize shared guards in `INV-*`, extract active obligations before retiring text to `docs/sot/_history/`, and run `p2t2c sot refresh-manifest`.
-- The model prefers compact v2 for eligible simple R1 in supported integrations; otherwise retain standard without asking the user to choose templates.
-- Preserve SP identity and existing shape; expand only active compact when necessary.
-- Do not implement pending R2. Put explicit decisions into SOT first. Repair implementation deviations as R1 and ordinary failures within authorization.
-- Record actual checks and useful continuation in the main record. Missing necessary acceptance sets Known blockers: present.
-- Complete impact-appropriate checks and reuse applicable results, then archive once. Avoid stacked structural, readiness, global validation, or `sot lint`; use the project wrapper when present. Archive reruns no project checks.
-- Route legacy by the specific existing work. Preserve its configuration/evidence and avoid default loading of `docs/sot/_history/` or cold archives.
+- Choose working methods autonomously under P2T2C_AGENTS.md and applicable SOT without mandatory method chains.
+- Read compact domain SOT files (< 15 KB, or active corpus < 30 KB) directly; for larger SOT corpora use the derived index and `p2t2c sot search|outline|read --compact --with-deps`. Keep single-domain ownership, revise in place, centralize shared guards in `INV-*`, retire superseded text losslessly to `docs/sot/_history/`, and run `p2t2c sot sync`.
+- Clear, reversible, single-session R1 (R1-Direct) needs no SP file—cite applicable `RULE-*` and checks in the commit/delivery summary. Prefer compact v2 (single SP) for tracked R1 and lightweight R2; use standard v1 when separate architecture/migration design is needed. Never ask the user to choose templates.
+- Stop unresolved R2 with a concise Decision Brief. Once decided, update SOT, run `p2t2c sot sync`, bind single- or multi-file digests with `p2t2c bind-truth`, then implement.
+- Preserve existing SP identities and formats; record actual checks and necessary continuation in the main record; set Known blockers: present for unmet necessary acceptance.
+- Match checks to impact and reuse valid results; archive tracked records once when clear without stacking structural, readiness, repository-wide validation, or `sot lint`. Archive never reruns project checks.
+- Identify legacy only per active CPK/run; never convert legacy config/evidence or load `docs/sot/_history/` or cold archive by default.

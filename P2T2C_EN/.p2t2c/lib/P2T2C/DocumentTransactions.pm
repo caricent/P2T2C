@@ -39,7 +39,7 @@ sub save {
 
 sub scope_paths {
     my($r)=@_;my $proposal="docs/proposals/$r->{proposal_id}.md";
-    return [$proposal] if $r->{action} eq 'archive' || ($r->{action} eq 'create' && !defined($r->{specs_ref}));
+    return [$proposal] if $r->{action} eq 'archive' || $r->{action} eq 'bind_truth' || ($r->{action} eq 'create' && !defined($r->{specs_ref}));
     my $spec=$r->{specs_ref};
     fail('invalid transaction specs reference') if !defined($spec) || $spec!~m{\Adocs/specs/[0-9]{3,4}-[a-z0-9]+(?:-[a-z0-9]+)*\z};
     return ["$spec/design.md","$spec/tasks.md",$proposal];
@@ -47,7 +47,7 @@ sub scope_paths {
 
 sub validate {
     my($dir,$r)=@_;
-    fail("invalid journal: $dir") if ref($r) ne 'HASH' || ($r->{schema_version}//0)!=1 || ($r->{action}//q())!~/\A(?:create|expand|archive)\z/;
+    fail("invalid journal: $dir") if ref($r) ne 'HASH' || ($r->{schema_version}//0)!=1 || ($r->{action}//q())!~/\A(?:create|expand|archive|bind_truth)\z/;
     valid_id($r->{proposal_id});
     fail('invalid operation identity') if ($r->{operation_id}//q())!~/\A[0-9a-f]+-[0-9a-f]+-[0-9a-f]+\z/;
     fail('journal identity/path mismatch') if $dir ne work_root($r->{proposal_id})."/$r->{operation_id}";
@@ -64,7 +64,7 @@ sub validate {
         fail('invalid before identity') if defined($e->{before_digest}) && ref($e->{before_identity}) ne 'ARRAY';
         fail('unexpected update in creation') if $r->{action} eq 'create' && defined($e->{before_digest});
         fail('unexpected update in expansion') if $r->{action} eq 'expand' && (($i==$#$paths) != defined($e->{before_digest}));
-        fail('archive requires an existing record') if $r->{action} eq 'archive' && !defined($e->{before_digest});
+        fail("$r->{action} requires an existing record") if ($r->{action} eq 'archive' || $r->{action} eq 'bind_truth') && !defined($e->{before_digest});
         for my $which (qw(after before)) {
             next if !defined $e->{"${which}_digest"};
             next if $r->{status}=~/\A(?:committed|rolled_back)\z/ && $r->{cleanup_done} && !exists_leaf("$dir/$which-$i");

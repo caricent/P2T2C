@@ -1,3 +1,5 @@
+# Legacy 0.14.x defaults only (for open CPK/run compatibility).
+# Active core work follows P2T2C_AGENTS.md and docs/sot/**.
 schema_version: 1
 
 methodology:

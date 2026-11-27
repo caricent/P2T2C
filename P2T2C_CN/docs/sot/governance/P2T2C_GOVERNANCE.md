@@ -13,7 +13,8 @@ Status: Active
 模型围绕明确目标、适用规范和授权边界，自主组合检索、规划、实现、诊断与必要验证。Explore、Propose、Apply、Verify、Archive 是可交流的动作名称，不是必须逐一宣布、审批或生成报告的固定阶段。
 
 - R0 不创建流程制品；用户要求的报告或方案仍可作为交付物保存，不构成实施授权。
-- 持久变更保存稳定 SP 身份。standard 沿用 v1 三文档；项目接入支持时，模型优先为满足 RULE-GOV-016 的简单 R1 选择 compact v2，不要求用户选择格式。
+- 单会话、明确、可逆且严格遵循现行 SOT 的简单 R1（R1-Direct）无需创建流程文件，在提交或交付说明中标注适用 `RULE-*` 与检查范围。
+- 持久变更保存稳定 SP 身份：跨会话 R1 或无需独立架构设计的轻量 R2 优先 compact v2 单记录；需要独立架构/迁移设计的复杂 R1 或重大 R2 使用 standard v1 三文档，不要求用户选择格式。
 - R2 的必要决定与 SOT 更新先于受影响的实现；真实验收先于完成声明。
 - Archive 只核对已有完成信息并安全更新唯一工作状态，不执行项目检查。
 - 只有可恢复的当前信息需要持久保存；不新增 assurance、receipt、逐步证明或独立记忆服务。
@@ -41,7 +42,7 @@ Status: Active
 
 危险或有实质外部副作用的具体动作须有明确授权。既有授权在动作、对象和范围不变时继续有效；跨会话保存必要摘要及稳定引用，不能用不可访问的聊天编号代替授权内容。原生工具与项目系统执行实际权限限制，P2T2C 记录不是运行时拦截器。
 
-approved R2 绑定当前 SOT 路径与 SHA-256，并引用明确决定。多份 SOT 在正文列全；单一 truth_ref/digest 只校验该文件，不能称为全部规则冻结。
+approved R2 绑定当前 SOT 路径与 SHA-256，并引用明确决定。单文件 R2 绑定 `truth_ref`/`truth_digest`；涉及多份 SOT 时使用 `truth_refs`/`truth_digests` 绑定全部受影响文件，并优先通过 `p2t2c bind-truth` 在 `p2t2c sot sync` 之后自动写入校验，避免手工抄写 digest。
 
 ## RULE-GOV-004：当前规则与长期决定
 
@@ -168,27 +169,28 @@ Status: Active
 
 | 场景 | 活动制品 |
 |---|---|
-| R0 | 无强制流程制品 |
-| 接入已支持的简单明确 R1，模型优先选择 compact | 一份 proposal v2 |
-| 其他 R1，或任意 R2 | proposal v1 + design v1 + tasks v1 |
+| R0（只读探索 / 分析方案） | 无强制流程制品 |
+| R1-Direct（单会话、明确、可逆、严格遵循现行 SOT 且无需跨会话交接或独立设计） | 无强制流程制品（在提交/交付说明引用适用 `RULE-*` 与检查） |
+| 需要留痕/跨会话的 R1，或无需独立架构设计的轻量 R2 | 一份 compact proposal v2（支持单/多文件 `truth_refs`） |
+| 需要独立架构/迁移设计的复杂 R1 或重大 R2 | standard proposal v1 + design v1 + tasks v1 |
 
-compact 仅用于目标与验收明确、现有 SOT 足够、影响及主要依赖已知、不需要独立保存重要架构/迁移/兼容设计，且一份短记录可恢复工作的 R1。模型判断适用性，不以行数、文件数或预计耗时评分，也不询问用户是否选择模板；项目接入未支持时用 standard，仍采用精简的阅读、执行和检查方式。
+模型按影响与持久化需要自主判断分层，不以行数、文件数或预计耗时评分，也不询问用户是否选择模板。
 
-SP 路径为 docs/proposals/SP-YYYYMMDD-short-title.md。standard 的 docs/specs/<NNN-short-title>/ 恰好含 design.md 与 tasks.md；既有 standard 不压缩，completed 原地保留。compact 不建占位 specs，其 proposal schema_version 为 2、shape 为 compact、work_status 保存唯一工作状态，specs_ref 为 none；R1 的 truth_ref/truth_digest 仍为 none，适用来源写正文。
+SP 路径为 `docs/proposals/SP-YYYYMMDD-short-title.md`。standard 的 `docs/specs/<NNN-short-title>/` 恰好含 `design.md` 与 `tasks.md`；既有 standard 不压缩，completed 原地保留。standard 的非核心占位章节（如 `Non-goals`、`Interfaces and data flow`、`Data or migration design`、`Risks and trade-offs`、`Open questions`）可按需省略，无需填 `- None`。compact 不建占位 specs，其 proposal `schema_version` 为 2、`shape` 为 `compact`、`work_status` 保存唯一工作状态、`specs_ref` 为 `none`；R1 compact 初始 `work_status` 为 `in_progress`、R2 compact 未决时为 `planned`；R1 的 `truth_ref`/`truth_digest` 为 `none`，R2 绑定受影响的现行 SOT 文件。
 
-compact 的正文可用段落、清单或现有项目表格；除稳定 front matter 和 Completion 外不设固定章法。受控 Tasks 章节可选；使用时校验 checkbox 与延期引用，不将代码示例中的 checkbox 当任务。standard v1 的字段及章节契约保持。
+compact 的正文可用段落、清单或现有项目表格；除稳定 front matter 和 Completion 外不设固定章法。受控 Tasks 章节可选；使用时校验 checkbox 与延期引用，不将代码示例中的 checkbox 当任务。
 
-复杂度增加或风险升级时，只把活动 compact 安全扩展为 v1 standard，保持同一 SP 路径与 ID、进度和仍有效验证。必要设计与执行状态迁入相应文档；新增未决语义仍为 pending。不反向压缩、不转换 legacy、不重开 completed。
+复杂度增加时，只把活动 compact 安全扩展为 v1 standard，保持同一 SP 路径与 ID、进度和仍有效验证。必要设计与执行状态迁入相应文档；新增未决语义仍为 pending。不反向压缩、不转换 legacy、不重开 completed。
 
 ## RULE-GOV-017：按需上下文与接续
 
 Status: Active
 
-入口提供版本、工作身份、权威位置和必要边界；模型选择相关原文、完整条款、定义、例外和引用依赖。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口、整份 `manifest.yaml` 或整份命中文件的默认要求。
+入口提供版本、工作身份、权威位置和必要边界；模型按 SOT 规模自适应读取：总活跃正文 < 30KB 或命中领域文件 < 15KB 时可直接整读适用原文（兼顾缓存复用与完整性）；规模增大后通过派生索引及原生工具 `p2t2c sot search|outline|read --compact --with-deps` 精准取条款、同文件 `INV-*` 与核心依赖（默认按字符预算保护上下文）。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口、整份 `manifest.yaml` 或整份超大文件的默认要求。
 
-原生工具 `p2t2c sot search|outline|read` 直接按标准 Markdown 标题解析条款，无需特殊注释标记，支持批量去重并自动附带同文件 `INV-*` 与分级依赖位置。当项目 SOT 规模扩大时，可用 `p2t2c sot index` 派生轻量路由索引，将 AI 启动定位与机器完整性清单 `docs/sot/manifest.yaml` 解耦；manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
+原生工具 `p2t2c sot` 直接按标准 Markdown 标题解析条款，无需特殊注释标记；修改 SOT 后使用 `p2t2c sot sync` 一次完成 manifest 刷新、可选派生索引刷新与核心完整性校验。manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
 
-有效内容可复用；目标、分支、相关 SOT、依赖或工作区变化时刷新受影响部分。compact 在 SP、standard 在 tasks 按需保存下一步、待决/阻塞、分支与代码状态、未同步内容和证据/环境限制；无接续需要不写占位交接段。优先使用原生会话能力，不新增独立状态服务。记录存在不代表代码和本机证据已同步，不隐式提交或推送；必要验证环境不可用时如实阻塞完成。
+有效内容可复用；目标、分支、相关 SOT、依赖或工作区变化时刷新受影响部分。有持久化记录时，compact 在 SP、standard 在 tasks 按需保存下一步、待决/阻塞、分支与代码状态、未同步内容和证据/环境限制；无接续需要不写占位交接段。优先使用原生会话能力，不新增独立状态服务。记录存在不代表代码和本机证据已同步，不隐式提交或推送；必要验证环境不可用时如实阻塞完成。
 
 ## RULE-GOV-018：真实验收与工程职责
 
@@ -206,13 +208,13 @@ Archive 不运行测试、review、CI 或 release smoke。P2T2C 发行测试只�
 
 Status: Active
 
-compact 与 standard 共用 Tests、Verify、Known blockers、Dangerous operations、Authorization ref、Summary 六个稳定字段，沿用 v1 枚举。Archive 仅在下列声明条件满足时完成：
+compact 与 standard 共用 `Tests`、`Verify`、`Known blockers`、`Summary` 四个必填完成字段；`Dangerous operations` 与 `Authorization ref` 仅在实际涉及危险操作或已有记录保留时填写（缺省等同 `none`，填报时仍按 v1 枚举与授权引用校验）。Archive 仅在下列声明条件满足时完成：
 
 - SP status approved，decision 非 pending；standard design ready。
 - 唯一执行状态为 in_progress；无受控未完成任务，延期有明确决定引用。
 - Tests 非 failed，Verify 非 critical，Known blockers 为 none。
-- Dangerous operations 非 pending；approved 时有有效授权引用字段。
-- Summary 不再 pending；活动 R2 的绑定文件及 manifest 当前一致。
+- Dangerous operations（若填报）非 pending；approved 时有有效授权引用字段。
+- Summary 不再 pending；活动 R2 的所有绑定 SOT（`truth_ref` 及多文件 `truth_refs`）与 manifest 及磁盘字节当前一致。
 
 archive --spec 的旧接口与 JSON 语义保持；archive --proposal 定位真实主记录，compact 不虚构 tasks/design 路径。仅安全更新 compact 的 work_status 或 standard tasks 的 status。已完成记录支持幂等，不因后续 SOT 变化重绑或重开。
 
@@ -270,17 +272,17 @@ SOT 保存当前有效、约束未来实现或验收的规则，按四层结构�
 
 Status: Active
 
-create 只生成所选格式的机械外壳，省略形态参数时保持 standard 兼容行为；模型为适用的简单 R1 显式传入 compact，R2 初始 pending。expand 接受模型准备的合法 standard 候选，不自行解释业务正文。结构校验只读；可选就绪诊断与 Archive 共用门禁，不形成额外必经步骤。未知声明版本明确报错。
+`create` 生成所选格式的机械外壳，省略形态参数时保持 standard 兼容行为；模型可为跟踪型 R1 或轻量 R2 显式传入 `--shape compact`，并可传入多个 `--truth-ref`。R2 初始 `pending`；人类决定落盘 SOT 并执行 `p2t2c sot sync` 后，可用 `p2t2c bind-truth` 事务性绑定单/多文件 SHA-256 并推进活动态。`expand` 接受模型准备的合法 standard 候选，不自行解释业务正文。结构校验只读；可选就绪诊断与 Archive 共用门禁，不形成额外必经步骤。未知声明版本明确报错。
 
-创建、扩展和 compact 归档使用目标身份、路径及前后内容绑定的事务，保留用户并发修改；扩展以原 SP 的最终切换为生效点。中断可恢复、重试不重复分配工作或覆盖已有文件。恢复、迁移和降级不能交错破坏共享布局。普通记录问题不扩大为无关工作的全仓前置检查。
+创建、绑定、扩展和 compact 归档使用目标身份、路径及前后内容绑定的事务，保留用户并发修改；扩展以原 SP 的最终切换为生效点。中断可恢复、重试不重复分配工作或覆盖已有文件。恢复、迁移和降级不能交错破坏共享布局。普通记录问题不扩大为无关工作的全仓前置检查。
 
-## RULE-GOV-026：试用、升级与发布证据
+## RULE-GOV-026：升级、降级与发布证据
 
 Status: Active
 
-compact 在接入支持时由模型为适用的简单 R1 优先选择，未支持时沿用 standard。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。长期效率评估、固定样本数、所有工具或跨设备试点不作为普通交付及简化方法启用的前置条件。未验证的平台与效率比例不作保证，当前实际失败仍须处理。
+compact v2 为正式稳定格式，适用于跟踪型 R1 与轻量 R2；简单单会话 R1 适用 R1-Direct 零文档路径。新安装默认初始化纯核心 `.p2t2c/project_config.yaml`（不复制旧版 `methodology` 配置），既有 legacy CPK/run 项目继续通过 `.p2t2c/defaults.yaml` 保持完整兼容。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。
 
-普通升级不改项目拥有的配置、SOT、活动记录和 legacy 字节；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径，完整保留项目自身条目并支持字节级回滚。回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何不兼容 v2，包括 completed，均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次安装创建的状态，保留用户新增内容。
+普通升级不改项目拥有的配置、SOT、活动记录和 legacy 字节；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径，完整保留项目自身条目并支持字节级回滚。回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何目标不支持的记录（包括已完成 compact、compact R2 或多文件 `truth_refs`）均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次安装创建的状态，保留用户新增内容。
 
 ## DEC-GOV-013：方法技能不具有 Truth 权威
 
@@ -319,3 +321,14 @@ Date: 2026-11-28
 2. 提供零外部依赖的纯 Perl `p2t2c sot` 工具链（`search/outline/read/refresh-manifest/index/lint`），直接按标准 Markdown 标题解析条款，免除手工 HTML 边界标记维护税，并允许大项目以自动派生索引解耦 `manifest.yaml` 启动开销。
 3. 门禁按风险分层：ID 唯一性（含多段编号）、活跃悬空引用与禁止 `Status: Superseded` 默认生效；单文件散文预算、反叠罗汉与临时噪声检测通过可选 `.p2t2c/sot_policy.yaml` 默认 `advisory`、大项目按需切 `strict`，且不捆绑进日常 `archive`。
 4. 将 `docs/sot/manifest.yaml` 转为首次安装初始化的项目拥有契约文件，将 `P2T2C_GOVERNANCE_HISTORY.md` 归位 `docs/sot/_history/governance/`，消除消费项目更新业务 SOT 时的受管校验冲突。
+
+## DEC-GOV-022：0.18 减负消冲突、四级记录分层与 SOT 单步同步
+
+Status: Active
+Date: 2026-11-28
+
+决定：顺应前沿大模型长上下文、缓存复用与原生会话能力，消除日常流程仪式税与配置分裂：
+1. **消除新装配置分裂**：新项目 `.p2t2c/project_config.yaml` 收敛为纯核心配置，不再复制旧版 `p2t2c-adaptive-v2` `methodology` 段；`Checker.pm` 仅在存在实际 legacy 制品时才发出 legacy 提示，同时完整保留 `.p2t2c/defaults.yaml` 对 0.14.x 升级项目的兼容。
+2. **确立 R1-Direct 与稳定 compact R1/R2**：明确可逆的单会话 R1 无需建流程文件；将 compact v2 转正并开放支持轻量 R2、默认 `in_progress` 起步与 4 字段精简完成记录（`Dangerous operations` 按需选填）；standard v1 非核心占位章节不再强制写 `- None`。
+3. **多文件 R2 绑定与自动化命令**：支持可选多文件 `truth_refs`/`truth_digests` 完整校验，新增 `p2t2c bind-truth` 事务性绑定当前 SOT 摘要，消除手工抄写 SHA-256。
+4. **SOT 效率补全**：确立中小 SOT 直读与大型 SOT 切片并行的自适应策略，新增 `p2t2c sot sync` 单步同步校验与 `p2t2c sot read --with-deps` 预算内一跳依赖展开。

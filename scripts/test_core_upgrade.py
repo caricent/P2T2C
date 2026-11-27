@@ -59,7 +59,7 @@ class UpgradeTests(Fixture):
     def upgrade(self):
         before = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} if (self.root / '.p2t2c/upgrade').exists() else set()
         self.command(['bash', str(SOURCE / '.p2t2c/bin/p2t2c_upgrade.sh'), '--apply', '--source', str(SOURCE)])
-        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.17.0')
+        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.18.0')
         created = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} - before
         self.assertEqual(len(created), 1)
         return created.pop()
