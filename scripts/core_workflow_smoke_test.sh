@@ -252,8 +252,8 @@ set -e
 [[ "$unindexed_r2_status" -eq 4 ]] || { echo "ERROR: unindexed R2 Truth did not block Archive" >&2; exit 1; }
 
 write_r1 "$target" "007-history-r2" "SP-20260831-history-r2"
-history_digest="$(shasum -a 256 "$target/docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md" | awk '{print $1}')"
-perl -0pi -e 's/^risk: R1$/risk: R2/m;s/^decision: not_required$/decision: approved/m;s/^decision_ref: none$/decision_ref: user-20260831-history/m;s{^truth_ref: none$}{truth_ref: docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md}m;s/^truth_digest: none$/truth_digest: '"$history_digest"'/m' "$target/docs/proposals/SP-20260831-history-r2.md"
+history_digest="$(shasum -a 256 "$target/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" | awk '{print $1}')"
+perl -0pi -e 's/^risk: R1$/risk: R2/m;s/^decision: not_required$/decision: approved/m;s/^decision_ref: none$/decision_ref: user-20260831-history/m;s{^truth_ref: none$}{truth_ref: docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md}m;s/^truth_digest: none$/truth_digest: '"$history_digest"'/m' "$target/docs/proposals/SP-20260831-history-r2.md"
 set +e
 (cd "$target" && ./.p2t2c/bin/p2t2c archive --spec 007-history-r2 --json) >/dev/null
 history_r2_status=$?
@@ -358,10 +358,6 @@ EOF
 product_before_digest="$(shasum -a 256 "$migration/docs/sot/product/PRODUCT.md" | awk '{print $1}')"
 perl -0pi -e 's/^risk: R1$/risk: R2/m;s/^decision: not_required$/decision: approved/m;s/^decision_ref: none$/decision_ref: user-20260831-product-decision/m;s{^truth_ref: none$}{truth_ref: docs/sot/product/PRODUCT.md}m;s/^truth_digest: none$/truth_digest: '"$product_before_digest"'/m' "$migration/docs/proposals/SP-20260831-core-before-rollback.md"
 P2T2C_PRODUCT_DIGEST="$product_before_digest" perl -0pi -e 's{\nadrs: \[\]}{\n  - path: "docs/sot/product/PRODUCT.md"\n    sha256: "$ENV{P2T2C_PRODUCT_DIGEST}"\n    rule_ids: []\n    decision_ids: ["DEC-900"]\n    topics: ["product"]\n\nadrs: []}' "$migration/docs/sot/manifest.yaml"
-fixture_manifest_digest="$(shasum -a 256 "$migration/docs/sot/manifest.yaml" | awk '{print $1}')"
-P2T2C_MANIFEST_DIGEST="$fixture_manifest_digest" perl -0pi -e 's/^[0-9a-f]{64}  docs\/sot\/manifest\.yaml$/$ENV{P2T2C_MANIFEST_DIGEST}  docs\/sot\/manifest.yaml/m' "$migration/.p2t2c/CHECKSUMS.sha256" "$migration/.p2t2c/lock.sha256"
-fixture_checksums_digest="$(shasum -a 256 "$migration/.p2t2c/CHECKSUMS.sha256" | awk '{print $1}')"
-P2T2C_CHECKSUMS_DIGEST="$fixture_checksums_digest" perl -0pi -e 's/^[0-9a-f]{64}  \.p2t2c\/CHECKSUMS\.sha256$/$ENV{P2T2C_CHECKSUMS_DIGEST}  .p2t2c\/CHECKSUMS.sha256/m' "$migration/.p2t2c/lock.sha256"
 cat > "$migration/ACTIVE.md" <<'EOF'
 See docs/adr/ADR-900-legacy.md and docs/change_packs/CPK-900-legacy.md.
 Keep the current path docs/specs/001-current/design.md unchanged.

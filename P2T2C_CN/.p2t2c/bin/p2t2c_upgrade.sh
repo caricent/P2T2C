@@ -70,10 +70,10 @@ is_project_owned() {
     docs/reference/archive/README.md)
       return 1
       ;;
-    docs/sot/manifest.yaml|docs/sot/governance/P2T2C_GOVERNANCE.md|docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md)
+    docs/sot/governance/P2T2C_GOVERNANCE.md|docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md|docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md)
       return 1
       ;;
-    .p2t2c/project_config.yaml|.p2t2c/runs/*|.p2t2c/cache/*|.p2t2c/install/*|.p2t2c/upgrade/*|.p2t2c/docs-migrate/*|.p2t2c/documents/*|.p2t2c/prepared/*|.p2t2c/.documents-lock)
+    .p2t2c/project_config.yaml|.p2t2c/sot_policy.yaml|.p2t2c/runs/*|.p2t2c/cache/*|.p2t2c/install/*|.p2t2c/upgrade/*|.p2t2c/docs-migrate/*|.p2t2c/documents/*|.p2t2c/prepared/*|.p2t2c/.documents-lock)
       return 0
       ;;
     docs/sot/*)
@@ -273,18 +273,25 @@ managed_contains() {
   return 1
 }
 
+is_pre_017_root() {
+  local root="$1"
+  [[ -f "$root/.p2t2c/VERSION" ]] && grep -Eq '^0\.(1[0-6]|[0-9])\.' "$root/.p2t2c/VERSION"
+}
+
 append_managed_path() {
-  local manifest="$1" rel="$2" existing
+  local root="$1" manifest="$2" rel="$3" existing
   validate_rel_path "$rel" "managed path in $manifest"
   case "$rel" in
-    .p2t2c/lock.sha256|.p2t2c/project_config.yaml)
+    .p2t2c/lock.sha256|.p2t2c/project_config.yaml|.p2t2c/sot_policy.yaml)
       echo "ERROR: runtime or project-owned path cannot be release-managed: $rel" >&2
       exit 2
       ;;
   esac
   if is_project_owned "$rel"; then
-    echo "ERROR: project-owned path cannot be release-managed: $rel" >&2
-    exit 2
+    if [[ "$rel" != "docs/sot/manifest.yaml" ]] || ! is_pre_017_root "$root"; then
+      echo "ERROR: project-owned path cannot be release-managed: $rel" >&2
+      exit 2
+    fi
   fi
   for existing in "${ALL_MANAGED[@]}"; do
     if [[ "$existing" == "$rel" ]]; then
@@ -305,7 +312,7 @@ load_managed_files() {
     rel="${line#"${line%%[![:space:]]*}"}"
     rel="${rel%"${rel##*[![:space:]]}"}"
     [[ -z "$rel" || "${rel:0:1}" == "#" ]] && continue
-    append_managed_path "$manifest" "$rel"
+    append_managed_path "$root" "$manifest" "$rel"
   done < "$manifest"
 
   for rel in \
@@ -415,7 +422,7 @@ load_managed_from_lock() {
   lock_file="$root/$lock_rel"
   while read -r hash rel; do
     [[ -n "$rel" ]] || continue
-    append_managed_path "$lock_file" "$rel"
+    append_managed_path "$root" "$lock_file" "$rel"
   done < "$lock_file"
 }
 
@@ -492,6 +499,8 @@ cleanup_empty_legacy_dirs() {
     ".p2t2c/skills/verify-close"
     ".p2t2c/skills/core"
     ".p2t2c/templates/core"
+    "docs/sot/_history/governance"
+    "docs/sot/_history"
     "docs/reference/archive"
     "docs/proposals"
     "docs/specs"
@@ -566,6 +575,16 @@ rollback() {
         echo "removed created file: $rel"
       fi
     done < "$dir/created-files.txt"
+  fi
+
+  if [[ -f "$dir/manifest-sync-backup.yaml" && ! -L "$dir/manifest-sync-backup.yaml" ]]; then
+    atomic_copy_rel "$dir" "manifest-sync-backup.yaml" "$target_root" "docs/sot/manifest.yaml" "rollback SOT manifest"
+    echo "restored: docs/sot/manifest.yaml"
+  elif [[ -f "$dir/manifest-sync-created.flag" && ! -L "$dir/manifest-sync-created.flag" ]]; then
+    if [[ -e "$target_root/docs/sot/manifest.yaml" || -L "$target_root/docs/sot/manifest.yaml" ]]; then
+      safe_remove_rel "$target_root" "docs/sot/manifest.yaml" "rollback created SOT manifest"
+      echo "removed created file: docs/sot/manifest.yaml"
+    fi
   fi
 
   if [[ -f "$target_root/.p2t2c/manifest.yaml" && ! -f "$dir/backup/.p2t2c/lock.sha256" ]]; then
@@ -668,6 +687,7 @@ for rel in "${ALL_MANAGED[@]}"; do
 done
 assert_rel_components "$target_root" ".p2t2c/lock.sha256" optional_regular "target lock"
 assert_rel_components "$target_root" ".p2t2c/project_config.yaml" optional_regular "project configuration"
+assert_rel_components "$target_root" "docs/sot/manifest.yaml" optional_regular "SOT manifest"
 target_version="$(version_from "$target_root")"
 source_version="$(version_from "$source_root")"
 legacy=0
@@ -893,6 +913,25 @@ for rel in "${removes[@]}"; do
     safe_remove_rel "$target_root" "$rel" "obsolete managed file"
   fi
 done
+
+if ! managed_contains "docs/sot/manifest.yaml"; then
+  if [[ -f "$target_root/docs/sot/manifest.yaml" ]]; then
+    atomic_copy_rel "$target_root" "docs/sot/manifest.yaml" "$upgrade_dir" "manifest-sync-backup.yaml" "SOT manifest sync backup"
+    if grep -Eq '^schema_version:[[:space:]]*1[[:space:]]*$' "$target_root/docs/sot/manifest.yaml"; then
+      if [[ -f "$target_root/.p2t2c/lib/P2T2C/SOT.pm" ]]; then
+        (cd "$target_root" && perl -I"$target_root/.p2t2c/lib" -MP2T2C::SOT -e 'P2T2C::SOT::sync_governance_manifest(".")')
+      fi
+    elif [[ -f "$source_root/.p2t2c/templates/truth/manifest.example.yaml" ]]; then
+      atomic_copy_rel "$source_root" ".p2t2c/templates/truth/manifest.example.yaml" "$target_root" "docs/sot/manifest.yaml" "SOT manifest schema upgrade"
+    fi
+    if cmp -s "$upgrade_dir/manifest-sync-backup.yaml" "$target_root/docs/sot/manifest.yaml"; then
+      safe_remove_rel "$upgrade_dir" "manifest-sync-backup.yaml" "unchanged SOT manifest backup"
+    fi
+  elif [[ -f "$source_root/.p2t2c/templates/truth/manifest.example.yaml" ]]; then
+    printf '1\n' | atomic_write_rel "$upgrade_dir" "manifest-sync-created.flag" "SOT manifest created flag"
+    atomic_copy_rel "$source_root" ".p2t2c/templates/truth/manifest.example.yaml" "$target_root" "docs/sot/manifest.yaml" "SOT manifest seed"
+  fi
+fi
 
 write_lock
 cleanup_empty_legacy_dirs

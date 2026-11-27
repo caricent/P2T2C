@@ -644,6 +644,7 @@ run_transaction_safety_contracts() {
   fi
   [[ ! -e "$failed_install_target/.p2t2c/manifest.yaml" ]] || fail "$rel failed install retained managed files"
   [[ ! -e "$failed_install_target/.p2t2c/project_config.yaml" ]] || fail "$rel failed install retained project configuration"
+  [[ ! -e "$failed_install_target/docs/sot/manifest.yaml" ]] || fail "$rel failed install retained seeded SOT manifest"
   [[ ! -e "$failed_install_target/.p2t2c/lock.sha256" ]] || fail "$rel failed install retained a generated lock"
   [[ -f "$failed_install_target/.p2t2c/bin/check_p2t2c.sh" && "$(permission_mode "$failed_install_target/.p2t2c/bin/check_p2t2c.sh")" == "0644" ]] \
     || fail "$rel failed install did not restore a pre-existing mode-only target"
@@ -1806,10 +1807,14 @@ assert_installed_assets() {
   diff -u "$expected" "$actual"
 
   [[ -f "$target/.p2t2c/project_config.yaml" ]] || fail "new install omitted project configuration"
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.16.0-rc.1" ]] || fail "new install did not install 0.16.0-rc.1"
+  [[ -f "$target/docs/sot/manifest.yaml" ]] || fail "new install omitted seeded SOT manifest"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "new install did not install 0.17.0"
   grep -q 'enforcement: "required"' "$release_root/.p2t2c/project_config.yaml" || fail "release root project configuration is not required-mode"
   if managed_paths "$release_root/.p2t2c/managed-files.txt" | grep -qx '.p2t2c/project_config.yaml'; then
     fail "project-owned project_config.yaml entered the managed inventory"
+  fi
+  if managed_paths "$release_root/.p2t2c/managed-files.txt" | grep -qx 'docs/sot/manifest.yaml'; then
+    fail "project-owned docs/sot/manifest.yaml entered the managed inventory"
   fi
   grep -q 'profile: "p2t2c-core-v1"' "$target/.p2t2c/project_config.yaml" || fail "new install does not select the core workflow"
   grep -q 'profile: "p2t2c-adaptive-v2"' "$target/.p2t2c/defaults.yaml" || fail "managed defaults do not preserve adaptive-v2 upgrades"
@@ -1833,6 +1838,9 @@ assert_installed_assets() {
   [[ -f "$target/.p2t2c/bin/p2t2c_context.pl" ]] || fail "new install omitted bounded context views"
   [[ -f "$target/.p2t2c/bin/p2t2c_verify.pl" ]] || fail "new install omitted batch verification"
   [[ -f "$target/.p2t2c/bin/p2t2c_documents.pl" && -f "$target/.p2t2c/lib/P2T2C/Documents.pm" ]] || fail "new install omitted the core document engine"
+  [[ -x "$target/.p2t2c/bin/p2t2c_sot.pl" && -f "$target/.p2t2c/lib/P2T2C/SOT.pm" ]] || fail "new install omitted native SOT tooling"
+  [[ -f "$target/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || fail "new install omitted cold governance history"
+  [[ ! -e "$target/docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || fail "new install exposed legacy governance history path"
   [[ -f "$target/.p2t2c/bin/p2t2c_docs_migrate.pl" && -f "$target/.p2t2c/lib/P2T2C/DocsMigration.pm" ]] || fail "new install omitted docs-migrate"
   [[ -f "$target/.p2t2c/defaults.yaml" ]] || fail "new install omitted immutable defaults"
   [[ -f "$target/.p2t2c/schemas/closure-receipt-v2.schema.json" ]] || fail "new install omitted receipt v2 schema"
@@ -1855,6 +1863,8 @@ assert_installed_assets() {
   (cd "$target" && ./.p2t2c/bin/p2t2c context --help >/dev/null)
   (cd "$target" && ./.p2t2c/bin/p2t2c validate-docs --json) | grep -q '"state":"valid"' \
     || fail "fresh install core document validation failed"
+  (cd "$target" && ./.p2t2c/bin/p2t2c sot lint --profile strict --json) | grep -q '"state":"passed"' \
+    || fail "fresh install SOT lint failed"
   (cd "$target" && ./.p2t2c/bin/p2t2c verify --help >/dev/null)
   [[ ! -e "$target/docs/reference/archive/adr" && ! -e "$target/docs/reference/archive/change_packs" && ! -e "$target/docs/reference/archive/closure" ]] \
     || fail "fresh install contains historical archive instances"
@@ -1905,7 +1915,7 @@ run_upgrade_013_contract() {
     fail "$rel 0.13.0 long-hop upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.16.0-rc.1" ]] || fail "upgrade did not install 0.16.0-rc.1"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "upgrade did not install 0.17.0"
   [[ -f "$target/.p2t2c/managed-files.txt" ]] || fail "upgrade omitted managed-files.txt"
   [[ -f "$target/.p2t2c/bin/p2t2c_run.sh" ]] || fail "upgrade omitted evidence runner"
   [[ -x "$target/.p2t2c/bin/p2t2c" ]] || fail "upgrade omitted the context/verify dispatcher"
@@ -1991,7 +2001,7 @@ run_upgrade_014_contract() {
     fail "$rel frozen 0.14.0 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.16.0-rc.1" ]] || fail "$rel direct upgrade did not install 0.16.0-rc.1"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "$rel direct upgrade did not install 0.17.0"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel direct upgrade rewrote project configuration"
   [[ "$(sha256_file "$target/docs/sot/product/HISTORICAL_014.md")" == "$truth_before" ]] || fail "$rel direct upgrade rewrote project Truth"
   [[ "$(sha256_file "$target/docs/change_packs/CPK-20260710-historical-v2.md")" == "$v2_before" ]] || fail "$rel direct upgrade rewrote historical v2 CPK"
@@ -2071,7 +2081,7 @@ run_upgrade_0141_contract() {
     fail "$rel frozen 0.14.1 direct upgrade failed"
   fi
 
-  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.16.0-rc.1" ]] || fail "$rel 0.14.1 upgrade did not install 0.16.0-rc.1"
+  [[ "$(tr -d '[:space:]' < "$target/.p2t2c/VERSION")" == "0.17.0" ]] || fail "$rel 0.14.1 upgrade did not install 0.17.0"
   [[ -f "$target/.p2t2c/lib/P2T2C/Documents.pm" && -f "$target/.p2t2c/schemas/proposal-v1.schema.json" ]] \
     || fail "$rel 0.14.1 upgrade omitted core document assets"
   [[ "$(sha256_file "$target/.p2t2c/project_config.yaml")" == "$project_config_before" ]] || fail "$rel 0.14.1 upgrade rewrote project configuration"
@@ -2242,6 +2252,7 @@ case_contract_review() { run_review_contracts "$suite_target"; checkpoint_fixtur
 case_contract_architectural_r2() { run_architectural_r2_contract "$suite_target"; }
 case_contract_cli() { run_cli_examples "$suite_target"; (cd "$suite_target" && bash .p2t2c/bin/check_p2t2c.sh); }
 case_contract_compact_v2() { python3 "$repo_root/scripts/test_core_compact.py" "$suite_source" --suite contract; }
+case_contract_sot_tooling() { python3 "$repo_root/scripts/test_sot_tooling.py" "$suite_source"; }
 case_security_compact_v2() { python3 "$repo_root/scripts/test_core_compact.py" "$suite_source" --suite security; }
 case_transaction_compact_v2() { python3 "$repo_root/scripts/test_core_compact.py" "$suite_source" --suite transaction; }
 case_contract_core_v1() { bash "$repo_root/scripts/core_workflow_smoke_test.sh" "$suite_source" documents; }

@@ -72,6 +72,7 @@ APPLIED_MODE_REPAIRS=()
 install_dir=""
 lock_existed=0
 project_config_created=0
+sot_manifest_created=0
 
 is_project_owned() {
   case "$1" in
@@ -81,10 +82,10 @@ is_project_owned() {
     docs/reference/archive/README.md)
       return 1
       ;;
-    docs/sot/manifest.yaml|docs/sot/governance/P2T2C_GOVERNANCE.md|docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md)
+    docs/sot/governance/P2T2C_GOVERNANCE.md|docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md)
       return 1
       ;;
-    .p2t2c/project_config.yaml|.p2t2c/runs/*|.p2t2c/cache/*|.p2t2c/install/*|.p2t2c/upgrade/*|.p2t2c/docs-migrate/*|.p2t2c/documents/*|.p2t2c/prepared/*|.p2t2c/.documents-lock)
+    .p2t2c/project_config.yaml|.p2t2c/sot_policy.yaml|.p2t2c/runs/*|.p2t2c/cache/*|.p2t2c/install/*|.p2t2c/upgrade/*|.p2t2c/docs-migrate/*|.p2t2c/documents/*|.p2t2c/prepared/*|.p2t2c/.documents-lock)
       return 0
       ;;
     docs/sot/*)
@@ -374,7 +375,7 @@ load_managed_files() {
         echo "ERROR: unsafe managed path in $manifest: $rel" >&2
         exit 2
         ;;
-      .p2t2c/lock.sha256|.p2t2c/project_config.yaml)
+      .p2t2c/lock.sha256|.p2t2c/project_config.yaml|.p2t2c/sot_policy.yaml|docs/sot/manifest.yaml)
         echo "ERROR: runtime or project-owned path cannot be release-managed: $rel" >&2
         exit 2
         ;;
@@ -409,6 +410,7 @@ load_managed_files() {
     ".p2t2c/bin/p2t2c_evidence.pl" \
     ".p2t2c/bin/p2t2c_install.sh" \
     ".p2t2c/bin/p2t2c_run.sh" \
+    ".p2t2c/bin/p2t2c_sot.pl" \
     ".p2t2c/bin/p2t2c_upgrade.sh" \
     ".p2t2c/bin/p2t2c_verify.pl" \
     ".p2t2c/lib/P2T2C/Checker.pm" \
@@ -416,7 +418,10 @@ load_managed_files() {
     ".p2t2c/lib/P2T2C/Documents.pm" \
     ".p2t2c/lib/P2T2C/DocumentActions.pm" \
     ".p2t2c/lib/P2T2C/DocumentTransactions.pm" \
+    ".p2t2c/lib/P2T2C/SOT.pm" \
     ".p2t2c/templates/core/COMPACT_SP_TEMPLATE.md" \
+    ".p2t2c/templates/truth/manifest.example.yaml" \
+    ".p2t2c/templates/truth/sot_policy.example.yaml" \
     ".p2t2c/schemas/closure-receipt-v2.schema.json" \
     ".p2t2c/schemas/context-capsule-v1.schema.json" \
     ".p2t2c/schemas/design-v1.schema.json" \
@@ -517,6 +522,7 @@ rollback_install_transaction() {
     [[ -n "$install_dir" && -f "$install_dir/mode-backup/$rel" ]] \
       && atomic_copy_rel "$install_dir/mode-backup" "$rel" "$target_root" "$rel" "install mode rollback"
   done
+  if [[ "$sot_manifest_created" -eq 1 ]]; then safe_remove_rel "$target_root" "docs/sot/manifest.yaml" "failed install SOT manifest"; fi
   if [[ "$project_config_created" -eq 1 ]]; then safe_remove_rel "$target_root" ".p2t2c/project_config.yaml" "failed install project configuration"; fi
   for ((index=${#APPLIED_INSTALLED[@]}-1; index>=0; index--)); do
     rel="${APPLIED_INSTALLED[$index]}"; safe_remove_rel "$target_root" "$rel" "failed install file"
@@ -548,6 +554,7 @@ for rel in "${INSTALL_FILES[@]}"; do
 done
 assert_rel_components "$target_root" ".p2t2c/lock.sha256" optional_regular "target lock"
 assert_rel_components "$target_root" ".p2t2c/project_config.yaml" optional_regular "project configuration"
+assert_rel_components "$target_root" "docs/sot/manifest.yaml" optional_regular "SOT manifest"
 
 sha256_file() {
   shasum -a 256 "$1" | awk '{print $1}'
@@ -598,6 +605,10 @@ fi
 project_config_action="kept existing project configuration"
 if [[ ! -e "$target_root/.p2t2c/project_config.yaml" ]]; then
   project_config_action="create .p2t2c/project_config.yaml from the adaptive advisory template"
+fi
+sot_manifest_action="kept existing SOT manifest"
+if [[ ! -e "$target_root/docs/sot/manifest.yaml" ]]; then
+  sot_manifest_action="create docs/sot/manifest.yaml from the truth manifest seed template"
 fi
 
 if [[ "$already_installed" -eq 1 ]]; then
@@ -651,6 +662,7 @@ print_list "Skipped denied paths" "${skipped[@]}"
 print_list "Missing from source" "${missing_source[@]}"
 echo
 echo "Project configuration: $project_config_action"
+echo "SOT manifest: $sot_manifest_action"
 
 if [[ "$mode" == "dry-run" ]]; then
   [[ "${#missing_source[@]}" -eq 0 ]] || exit 1
@@ -686,6 +698,7 @@ install_dir="$(mktemp -d "$target_root/.p2t2c/install/$install_id.XXXXXX")" || d
 install_id="$(basename "$install_dir")"
 lock_existed=0
 project_config_created=0
+sot_manifest_created=0
 if [[ -f "$target_root/.p2t2c/lock.sha256" ]]; then
   lock_existed=1
   atomic_copy_rel "$target_root" ".p2t2c/lock.sha256" "$install_dir" "pre-apply-lock.sha256" "pre-apply lock backup"
@@ -707,6 +720,11 @@ done
 if [[ ! -e "$target_root/.p2t2c/project_config.yaml" ]]; then
   project_config_created=1
   atomic_copy_rel "$source_root" ".p2t2c/templates/project_config.example.yaml" "$target_root" ".p2t2c/project_config.yaml" "project configuration"
+fi
+
+if [[ ! -e "$target_root/docs/sot/manifest.yaml" ]]; then
+  sot_manifest_created=1
+  atomic_copy_rel "$source_root" ".p2t2c/templates/truth/manifest.example.yaml" "$target_root" "docs/sot/manifest.yaml" "SOT manifest"
 fi
 
 write_lock
@@ -795,6 +813,7 @@ fi
   echo
   echo "## Project configuration"
   echo "- $project_config_action"
+  echo "- $sot_manifest_action"
   echo
   echo "## Suggested manual integration"
   echo

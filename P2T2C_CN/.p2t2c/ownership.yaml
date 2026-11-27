@@ -29,8 +29,7 @@ governance_managed:
     - "docs/reference/SUPERPOWERS_ATTRIBUTION.md"
     - "docs/reference/archive/README.md"
     - "docs/sot/governance/P2T2C_GOVERNANCE.md"
-    - "docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md"
-    - "docs/sot/manifest.yaml"
+    - "docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md"
 
 runtime_generated:
   description: "本地事务、legacy 运行与缓存；不得从发行清单复制。"
@@ -48,7 +47,9 @@ project_owned:
   description: "普通安装升级不得写入项目 SOT、活动文档、冷归档、实现或测试。"
   paths:
     - ".p2t2c/project_config.yaml"
-    - "docs/sot/** (except the three exact release-managed governance/manifest files above)"
+    - ".p2t2c/sot_policy.yaml"
+    - "docs/sot/manifest.yaml"
+    - "docs/sot/** (except the two exact release-managed governance files above)"
     - "docs/proposals/SP-*.md"
     - "docs/specs/*/**"
     - "docs/reference/archive/**"

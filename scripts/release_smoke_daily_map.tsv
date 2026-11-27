@@ -4,6 +4,7 @@ scripts/release_smoke_coverage.json	contract,security,transaction,migration,loca
 scripts/release_smoke_registry.tsv	contract,security,transaction,migration,locale
 scripts/release_smoke_daily_map.tsv	contract,locale
 scripts/test_core_compact.py	contract,security,transaction,migration
+scripts/test_sot_tooling.py	contract
 scripts/test_core_upgrade.py	migration
 scripts/check_release_parity.sh	locale
 scripts/fixtures/*	migration

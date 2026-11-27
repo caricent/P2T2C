@@ -59,7 +59,7 @@ class UpgradeTests(Fixture):
     def upgrade(self):
         before = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} if (self.root / '.p2t2c/upgrade').exists() else set()
         self.command(['bash', str(SOURCE / '.p2t2c/bin/p2t2c_upgrade.sh'), '--apply', '--source', str(SOURCE)])
-        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.16.0-rc.1')
+        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.17.0')
         created = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} - before
         self.assertEqual(len(created), 1)
         return created.pop()
@@ -115,7 +115,44 @@ class UpgradeTests(Fixture):
         for path, expected in original.items():
             self.assertEqual(after.get(path), expected, path)
         self.assertFalse((self.root / '.p2t2c/lib/P2T2C/DocumentActions.pm').exists())
+        self.assertFalse((self.root / '.p2t2c/lib/P2T2C/SOT.pm').exists())
+        self.assertTrue((self.root / 'docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md').is_file())
+        self.assertFalse((self.root / 'docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md').exists())
         self.run_cli('archive', '--spec', spec)
+
+    def test_upgrade_syncs_governance_manifest_and_preserves_custom_sot_entries(self):
+        custom_dir = self.root / 'docs/sot/billing'
+        custom_dir.mkdir(parents=True)
+        custom_doc = custom_dir / 'BILLING.md'
+        custom_doc.write_text('# Billing Truth\n\n## RULE-BILL-101-001: Idempotent charge\n\nEvery charge must carry an idempotency key.\n')
+        custom_sha = digest(custom_doc)
+        manifest = self.root / 'docs/sot/manifest.yaml'
+        entry = (
+            '\n  - path: "docs/sot/billing/BILLING.md"\n'
+            f'    sha256: "{custom_sha}"\n'
+            '    rule_ids: ["RULE-BILL-101-001"]\n'
+            '    topics: ["billing", "idempotency"]\n'
+        )
+        manifest.write_text(manifest.read_text().replace('\nadrs: []', entry + '\nadrs: []'))
+        before_manifest = manifest.read_bytes()
+        before_doc = custom_doc.read_bytes()
+        operation = self.upgrade()
+        self.assertEqual(custom_doc.read_bytes(), before_doc)
+        after_manifest = manifest.read_text()
+        self.assertIn('docs/sot/billing/BILLING.md', after_manifest)
+        self.assertIn('RULE-BILL-101-001', after_manifest)
+        self.assertIn('"billing", "idempotency"', after_manifest)
+        self.assertIn('docs/sot/_history/', after_manifest)
+        self.assertTrue((self.root / 'docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md').is_file())
+        self.assertFalse((self.root / 'docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md').exists())
+        lint = self.run_cli('sot', 'lint', '--profile', 'strict')
+        self.assertEqual(lint['state'], 'passed')
+        self.command(['bash', str(SOURCE / '.p2t2c/bin/p2t2c_upgrade.sh'), '--rollback', str(operation)])
+        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.15.0')
+        self.assertEqual(manifest.read_bytes(), before_manifest)
+        self.assertEqual(custom_doc.read_bytes(), before_doc)
+        self.assertTrue((self.root / 'docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md').is_file())
+        self.assertFalse((self.root / 'docs/sot/_history').exists())
 
     def test_runtime_lock_serializes_documents_and_releases_on_signal(self):
         script = self.base / 'p2t2c_upgrade.sh'

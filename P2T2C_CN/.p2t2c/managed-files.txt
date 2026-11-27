@@ -15,6 +15,7 @@
 .p2t2c/bin/p2t2c_install.sh
 .p2t2c/bin/p2t2c_run.sh
 .p2t2c/bin/p2t2c_runtime_guard.pl
+.p2t2c/bin/p2t2c_sot.pl
 .p2t2c/bin/p2t2c_upgrade.sh
 .p2t2c/bin/p2t2c_verify.pl
 .p2t2c/defaults.yaml
@@ -26,6 +27,7 @@
 .p2t2c/lib/P2T2C/DocumentActions.pm
 .p2t2c/lib/P2T2C/DocumentTransactions.pm
 .p2t2c/lib/P2T2C/Documents.pm
+.p2t2c/lib/P2T2C/SOT.pm
 .p2t2c/managed-files.txt
 .p2t2c/managed-modes.txt
 .p2t2c/manifest.yaml
@@ -39,6 +41,7 @@
 .p2t2c/migrations/0.14.1-to-0.15.0.md
 .p2t2c/migrations/0.15.0-decision-map.json
 .p2t2c/migrations/0.15.0-to-0.16.0.md
+.p2t2c/migrations/0.16.0-to-0.17.0.md
 .p2t2c/migrations/0.2.0-to-0.3.0.md
 .p2t2c/migrations/0.3.0-to-0.4.0.md
 .p2t2c/migrations/0.4.0-to-0.5.0.md
@@ -90,6 +93,8 @@
 .p2t2c/templates/project_config.example.yaml
 .p2t2c/templates/truth/RULE_BLOCK_TEMPLATE.md
 .p2t2c/templates/truth/SOT_DOCUMENT_TEMPLATE.md
+.p2t2c/templates/truth/manifest.example.yaml
+.p2t2c/templates/truth/sot_policy.example.yaml
 .p2t2c/templates/upgrade/TEMPLATE_UPGRADE_PACK_TEMPLATE.md
 P2T2C_AGENTS.md
 P2T2C_README.md
@@ -98,7 +103,6 @@ docs/reference/OPENSPEC_ATTRIBUTION.md
 docs/reference/README.md
 docs/reference/SUPERPOWERS_ATTRIBUTION.md
 docs/reference/archive/README.md
+docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md
 docs/sot/governance/P2T2C_GOVERNANCE.md
-docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md
-docs/sot/manifest.yaml
 docs/specs/README.md

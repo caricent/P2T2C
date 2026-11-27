@@ -637,7 +637,7 @@ sub context_object {
         : $phase eq 'execute' ? ('read_truth','execute_owned_work','record_evidence')
         : ('read_truth','verify_final_tree','review','validate_close');
     unshift @allowed, 'discover_project_truth' if $unindexed_count;
-    my @cold_refs = ('docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md','docs/reference/','docs/closure/evidence/');
+    my @cold_refs = ('docs/sot/_history/','docs/reference/','docs/closure/evidence/');
     push @cold_refs, 'docs/sot/' if $unindexed_count;
     my @warnings = $ctx ? () : ('ROUTE_REQUIRES_AGENT_JUDGMENT');
     push @warnings, 'UNINDEXED_PROJECT_TRUTH' if $unindexed_count;

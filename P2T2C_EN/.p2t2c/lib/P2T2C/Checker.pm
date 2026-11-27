@@ -11,6 +11,7 @@ use Cwd qw(abs_path);
 use Fcntl qw(:mode O_WRONLY O_CREAT O_EXCL O_NOFOLLOW);
 use JSON::PP ();
 use P2T2C::Documents ();
+use P2T2C::SOT ();
 
 sub new {
     my ($class,%args)=@_;
@@ -339,18 +340,31 @@ sub validate_truth_manifest {
         if (!-f$path||-l$path) {$self->error("docs/sot/manifest.yaml references missing or unsafe Truth: $path");next}
         my $actual=sha256_hex($self->raw($path)//'');
         $self->error("docs/sot/manifest.yaml digest mismatch for $path") if $actual ne $declared;
-        my @declared_ids=sort($ids_raw=~/"(RULE-[A-Z]+-[0-9]+)"/g);
-        my @actual_ids=sort(($self->raw($path)//'')=~/^#{2,3}\s+(RULE-[A-Z]+-[0-9]+)/mg);
+        my $decoded=P2T2C::SOT::decode_utf8_safe($self->raw($path)//'');
+        my $defs=P2T2C::SOT::extract_definitions($decoded);
+        my @declared_ids=sort($ids_raw=~/"($P2T2C::SOT::RULE_ID_RE)"/g);
+        my @actual_ids=sort(@{$defs->{rules}});
         $self->error("docs/sot/manifest.yaml rule_ids mismatch for $path") if join("\0",@declared_ids) ne join("\0",@actual_ids);
-        my($truth_block)=$raw=~/(^  - path:\s*"\Q$path\E"\s*\n.*?)(?=^  - path:|^adrs:|\z)/ms;
+        my($truth_block)=$raw=~/(^  - path:\s*"\Q$path\E"\s*\n.*?)(?=^  - path:|^adrs:|^cold_roots:|\z)/ms;
         my($decision_raw)=($truth_block//'')=~/^\s*decision_ids:\s*\[([^\]]*)\]/m;
-        my@declared_decisions=sort(($decision_raw//'')=~/"(DEC-[A-Z0-9._-]+)"/g);
-        my@actual_decisions=sort(($self->raw($path)//'')=~/^#{2,3}\s+(DEC-[A-Z0-9._-]+)/mg);
+        my@declared_decisions=sort(($decision_raw//'')=~/"($P2T2C::SOT::DEC_ID_RE)"/g);
+        my@actual_decisions=sort(@{$defs->{decisions}});
         $self->error("docs/sot/manifest.yaml decision_ids mismatch for $path") if join("\0",@declared_decisions) ne join("\0",@actual_decisions);
+        my($inv_raw)=($truth_block//'')=~/^\s*invariant_ids:\s*\[([^\]]*)\]/m;
+        if (defined($inv_raw)) {
+            my@declared_invs=sort(($inv_raw//'')=~/"($P2T2C::SOT::INV_ID_RE)"/g);
+            my@actual_invs=sort(@{$defs->{invariants}});
+            $self->error("docs/sot/manifest.yaml invariant_ids mismatch for $path") if join("\0",@declared_invs) ne join("\0",@actual_invs);
+        }
+        if (($truth_block//'')=~/^\s*kind:\s*"?([^"\s]+)"?\s*$/m) {
+            my $kind=$1;
+            $self->error("docs/sot/manifest.yaml invalid kind '$kind' for $path") if $kind!~/\A(?:prose|exact_resource)\z/;
+        }
         $self->error("docs/sot/manifest.yaml topics missing for $path") if ($truth_block//'')!~/^\s*topics:\s*\[[^\]]*"[^\]]+\]/m;
     }
     $self->error('docs/sot/manifest.yaml must declare at least one Truth locator with digest and rule_ids') if !@blocks;
-    for my $path ($self->files('docs/sot',sub {$_[0]=~/\.md\z/&&$_[0]!~/(?:_HISTORY|\/history)\.md\z/i})) {
+    for my $path ($self->files('docs/sot',sub {$_[0]=~/\.md\z/&&!P2T2C::SOT::is_cold_history($_[0])})) {
+        next if P2T2C::SOT::is_derived_index_bytes($self->raw($path));
         $self->warning("UNINDEXED_PROJECT_TRUTH: $path") if !$declared_truth{$path};
     }
     my @adrs=$raw=~/(?:^|\n)  - path:\s*"([^"]+)"\n    id:\s*"([^"]+)"\n    sha256:\s*"([0-9a-f]{64})"\n    status:\s*"([^"]+)"\n    topics:\s*\[([^\]]*)\]/g;
@@ -389,7 +403,7 @@ sub run {
     else {for my $line (split /\r?\n/,$mraw) {next if $line=~/^\s*(?:#.*)?$/;$line=~s/^\s+|\s+$//g;if($line=~m{\A/|(?:\A|/)\.\.(?:/|\z)|//}){$self->error("$manifest contains unsafe path: $line");next}push @required,$line}}
     $self->error("$manifest contains no managed paths") if !@required;
     $self->error("missing required file: $_") for grep {!-f $_} @required;
-    $self->phrase('.p2t2c/VERSION','0.16.0-rc.1'); $self->phrase('.p2t2c/manifest.yaml','version: "0.16.0-rc.1"');
+    $self->phrase('.p2t2c/VERSION','0.17.0'); $self->phrase('.p2t2c/manifest.yaml','version: "0.17.0"');
     $self->phrase('docs/sot/manifest.yaml','truth_root: "docs/sot"');
     $self->phrase('.p2t2c/manifest.yaml','document_formats: "standard-v1,compact-v2"');
     $self->phrase('.p2t2c/manifest.yaml','default_shape: "standard"');
@@ -445,12 +459,12 @@ sub run {
     $self->validate_truth_manifest(); $self->validate_obsolete();
     if ($language eq 'en-US') {
         for my $path ('P2T2C_AGENTS.md','P2T2C_README.md',$self->files('docs',sub {1}),$self->files('.p2t2c/prompts',sub {1}),$self->files('.p2t2c/templates',sub {1})) {
-            next if !-f$path||$path=~m{\Adocs/reference/archive(?:/|\z)}; $self->error("English release root contains CJK text in managed docs") if ($self->raw($path)//'')=~/\p{Han}/;
+            next if !-f$path||$path=~m{\Adocs/reference/archive(?:/|\z)}||$path=~m{\Adocs/sot/_history(?:/|\z)}; $self->error("English release root contains CJK text in managed docs") if ($self->raw($path)//'')=~/\p{Han}/;
         }
     }
-    my(%rules,%decisions); for my $truth ($self->files('docs/sot',sub {$_[0]=~/\.md\z/&&$_[0]!~/(?:_HISTORY|\/history)\.md\z/i})) {my $raw=$self->raw($truth)//'';$rules{$1}++ while $raw=~/^#{2,3}\s+(RULE-[A-Z]+-[0-9]+)/mg;$decisions{$1}++ while $raw=~/^#{2,3}\s+(DEC-[A-Z0-9._-]+)/mg}
-    my @dup=sort grep {$rules{$_}>1} keys %rules; $self->error('duplicate current Rule IDs: '.join(',',@dup)) if @dup;
-    my@dup_decisions=sort grep{$decisions{$_}>1}keys%decisions;$self->error('duplicate current Decision IDs: '.join(',',@dup_decisions))if@dup_decisions;
+    my($sot_errors,$sot_warnings)=eval {P2T2C::SOT::check_core_integrity($self->{root})};
+    if ($@) {my $e=$@;$e=~s/^ERROR: sot:\s*//;$e=~s/\s+\z//;$self->error("SOT integrity scan failed: $e")}
+    else {$self->error($_) for @{$sot_errors||[]};$self->warning($_) for @{$sot_warnings||[]}}
     return @{$self->{errors}}?1:0;
 }
 

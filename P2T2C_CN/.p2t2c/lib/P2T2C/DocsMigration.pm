@@ -249,7 +249,7 @@ sub load_map {
     my%seen;my@bindings;
     for my$adr(sort keys%needed){
         my$ref=$obj->{$adr};fail("missing decision mapping for $adr")if!defined$ref||ref$ref||$ref!~m{\A(docs/sot/[A-Za-z0-9._/-]+\.md)#(DEC-[A-Za-z0-9._-]+)\z};
-        my($target,$id)=($1,$2);fail("decision mapping is reused: $ref")if$seen{$ref}++;fail("decision target cannot be history: $target")if$target=~/(?:_HISTORY|\/history)\.md\z/i;
+        my($target,$id)=($1,$2);fail("decision mapping is reused: $ref")if$seen{$ref}++;fail("decision target cannot be history: $target")if$target=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z}i;
         my$truth=read_raw($target,0,q(decision target));fail("missing decision anchor $ref")if$truth!~/^#{2,6}\s+\Q$id\E(?:\s|:|：|\z)/m;
         push@bindings,{source=>$adr,ref=>$ref,path=>$target,digest=>digest($truth)};
     }
@@ -309,7 +309,7 @@ sub build_plan {
     my($map,$map_input,$bindings)=load_map(@adr_paths?$args{decision_map}:undef,\@adr_paths);
     my$replace=replacement_map(\@moves,$map);
     my%excluded=defined$args{decision_map}?($args{decision_map}=>1):();my@active=active_files(\%excluded);my%truth_updates;
-    for my$path(@active){next if$path!~m{\Adocs/sot/.+\.md\z}||$path=~m{(?:_HISTORY|/history)\.md\z|\Adocs/sot/manifest\.yaml\z}i;my$before=read_raw($path,0,q(active Truth));my$after=transform($before,$replace);
+    for my$path(@active){next if$path!~m{\Adocs/sot/.+\.md\z}||$path=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z|\Adocs/sot/manifest\.yaml\z}i;my$before=read_raw($path,0,q(active Truth));my$after=transform($before,$replace);
         $truth_updates{digest($before)}=digest($after)if$after ne$before}
     my@rewrites;
     for my$path(@active){my$before=read_raw($path,0,q(active reference));my$after=apply_truth_digest_updates(transform($before,$replace),\%truth_updates);fail("unresolved active legacy reference: $path")if has_legacy_reference($after);next if$after eq$before;

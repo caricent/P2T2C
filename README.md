@@ -1,6 +1,8 @@
 # P2T2C Release Selector
 
-P2T2C means **Proposal-to-Truth-to-Code**. This branch prepares **0.16.0-rc.1**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
+P2T2C means **Proposal-to-Truth-to-Code**. This release ships **0.17.0**. The model chooses how to retrieve context, implement, diagnose, and check; goals, Truth, necessary decisions, actual acceptance, and safe document completion remain explicit.
+
+Version 0.17.0 adds a four-layer SOT architecture (active rule prose, `INV-*` global invariants, exact/machine resources, and `docs/sot/_history/` cold history), a zero-dependency native `p2t2c sot` CLI (`search`, `outline`, `read`, `refresh-manifest`, `index`, `lint`), configurable anti-entropy guardrails via optional `.p2t2c/sot_policy.yaml`, and install-seeded project ownership for `docs/sot/manifest.yaml`.
 
 For eligible simple R1, the model prefers compact v2 with one SP when consumer support exists. Complex R1, every R2, and unsupported integrations retain standard v1 with SP, design.md, and tasks.md. Existing work is not converted; create without an explicit shape retains standard compatibility.
 

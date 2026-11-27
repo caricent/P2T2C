@@ -193,7 +193,7 @@ sub validate_proposal {
             fail("$path pending R2 cannot be approved") if $fm->{status}eq'approved';
         } else {
             fail("$path approved R2 requires decision_ref") if $fm->{decision_ref}eq'none';
-            fail("$path approved R2 truth_ref cannot target history") if $fm->{truth_ref}=~/(?:_HISTORY|\/history)\.md\z/i;
+            fail("$path approved R2 truth_ref cannot target history") if $fm->{truth_ref}=~m{(?:\A|/)_history(?:/|\z)|(?:_HISTORY|/history)\.md\z}i;
             safe_rel($fm->{truth_ref},0,q(Truth));
             fail("$path approved R2 truth_digest is invalid") if $fm->{truth_digest}!~$DIGEST;
             if($require_current){my$manifest=read_safe('docs/sot/manifest.yaml',q(Truth manifest));my($declared)=$manifest=~/^\s*-\s+path:\s*"\Q$fm->{truth_ref}\E"\s*\n\s+sha256:\s*"([0-9a-f]{64})"\s*$/m;

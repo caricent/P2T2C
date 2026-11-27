@@ -2,9 +2,9 @@
 
 Status: Active
 Owner: Project maintainers
-Last updated: 2026-11-09
+Last updated: 2026-11-28
 
-权威范围：P2T2C 的 Truth 边界、R0/R1/R2、人类决策、核心动作、活动文档、历史兼容、安装升级与双语发行。
+权威范围：P2T2C 的 Truth 边界、R0/R1/R2、人类决策、核心动作、活动文档、SOT 架构与工具、历史兼容、安装升级与双语发行。
 
 ## RULE-GOV-001：目标与反馈驱动的核心工作流
 
@@ -22,19 +22,19 @@ Status: Active
 
 Status: Active
 
-当前行为权威只位于 docs/sot/**。当前人类明确决定是更新 SOT 的授权依据；新语义在相应 SOT 落地后才能约束实现。SP 写目标，必要设计写实现选择，主记录写进度和完成；代码、测试和运行观察是实际行为证据。附件、建议、工具输出和历史记录不是人类批准。
+当前行为权威只位于 docs/sot/**（冷历史与派生索引除外）。当前人类明确决定是更新 SOT 的授权依据；新语义在相应 SOT 落地后才能约束实现。SP 写目标，必要设计写实现选择，主记录写进度和完成；代码、测试和运行观察是实际行为证据。附件、建议、工具输出和历史记录不是人类批准。
 
 - 实现或测试违背明确有效 SOT 时，按 R1 查明并修复；不能为通过测试降低正确要求。
 - 有效规范冲突、业务语义缺失或契约改变时，按 R2 解决必要决定，不能由模型暗自选择。
 - 绑定文件变化先比较差异；原决定仍充分时可说明依据、处理受影响实现及验证后重绑，不盲刷 digest。
-- 冷归档是非权威历史，默认不加载；不能用摘要、导航、代码或旧结论替代适用原文。
+- 冷归档与冷历史是非权威历史，默认不加载；不能用摘要、导航、索引、代码或旧结论替代适用原文。
 
 ## RULE-GOV-003：决定等级与有效授权
 
 Status: Active
 
 - R0：只读探索或仅交付分析、方案，不产生实施性变更。
-- R1：实现现行 SOT；decision 为 not_required。不改变语义的文字或链接维护仍需完整性检查，不因路径位于 SOT 自动产生新产品决定。
+- R1：实现现行 SOT；decision 为 not_required。不改变语义的结构整理、文字或链接维护仍需完整性检查，不因路径位于 SOT 自动产生新产品决定。
 - R2：新增或改变规范、外部契约、持久数据语义或不可逆规则；decision 为 pending 或 approved。
 
 清晰的 R1 和已经由用户明确决定完整语义的 R2 不重复确认。R2 pending 禁止该 change 的 Apply、SOT 更新及完成；可分离的其他已授权工作按自己的记录推进。代码与规范不同本身不等于新的 R2。
@@ -47,11 +47,11 @@ approved R2 绑定当前 SOT 路径与 SHA-256，并引用明确决定。多份 
 
 Status: Active
 
-当前规则沿用唯一 RULE-* 身份；长期决定写在所属 SOT 的 DEC-* 中，保留当前选择、适用条件及必要理由。当前规则原位维护，不通过在文末追加相互冲突的补丁改变行为。
+当前规则沿用唯一稳定的 `RULE-*` 身份；跨条款公共硬约束集中在领域入口或文件顶部的 `INV-*` 全局不变量中；长期决定写在所属 SOT 的 `DEC-*` 中，只保留当前选择、适用条件、核心理由与必要被拒方案。可执行业务或运维约束必须写入 `RULE-*`，不得长期埋藏在一次性评测或过程性 `DEC-*` 中。
 
-旧理由和已被替代内容进入非权威历史或 Git 历史；仍有效的例外必须在当前规范可发现。单次操作授权、进度和实际检查结果写在对应工作记录，不自动升级为永久业务规则。不新建活动 ADR。
+当前规则必须原位维护，禁止在条款顶/尾部以补丁横幅叠罗汉或并列多代全文；旧理由和已被取代内容迁入冷历史（`docs/sot/_history/`）或 Git 历史，活跃 SOT 不保留 `Status: Superseded` 块；仍有效的版本兼容与例外必须在当前规范可发现。单次操作授权、试跑进度和实际检查结果写在对应工作记录，不自动升级为永久业务规则。不新建活动 ADR。
 
-Rule/DEC ID、引用与 manifest 保持完整；行文格式不是独立审批门禁。
+Rule/DEC/INV ID、引用与 manifest 保持完整；行文偏好不是独立审批门禁。
 
 ## RULE-GOV-006：双单语发行根
 
@@ -61,7 +61,7 @@ Status: Active
 
 - `P2T2C_EN/` 与 `P2T2C_CN/` 是自包含单语发行根。
 - 稳定路径、front matter、状态值、脚本和迁移行为一致。
-- 冷归档原文可以保留其历史语言，不参与当前单语检查。
+- 冷归档与冷历史原文可以保留其历史语言，不参与当前单语检查。
 
 验证：
 
@@ -83,7 +83,7 @@ Status: Active
 - `docs/specs/`
 - `docs/sot/`
 
-`docs/reference/archive/` 是冷历史；`.p2t2c/` 保存工具、模板、迁移和 legacy 兼容引擎。新工作不使用根 `docs/reference/archive/specs/`、`docs/reference/archive/change_packs/`、`docs/reference/archive/closure/` 或 `docs/reference/archive/adr/`。
+`docs/reference/archive/` 与 `docs/sot/_history/` 是冷历史；`.p2t2c/` 保存工具、模板、迁移和 legacy 兼容引擎。新工作不使用根 `docs/reference/archive/specs/`、`docs/reference/archive/change_packs/`、`docs/reference/archive/closure/` 或 `docs/reference/archive/adr/`。
 
 验证：
 
@@ -91,7 +91,7 @@ Status: Active
 
 停线条件：
 
-- 安装覆盖项目拥有的 SP、design、tasks 或 SOT。
+- 安装覆盖项目拥有的 SP、design、tasks、manifest 或 SOT。
 
 ## RULE-GOV-008：根入口
 
@@ -117,17 +117,18 @@ Status: Active
 
 规则：
 
-- 非 history SOT 中 Rule ID 与 Decision ID 必须唯一。
-- `history.md` 和 `*_HISTORY.md` 不参与当前 Rule 唯一性。
-- SOT manifest 绑定当前 Truth digest 与 ID。
+- 活跃 SOT 中 `RULE-*`、`DEC-*` 与 `INV-*` ID 必须全局唯一，原生支持多段稳定编号（如 `RULE-AREA-NNN`、`RULE-AREA-MMM-NNN`）。
+- `docs/sot/_history/**`、`history.md`、`*_HISTORY.md` 及显式标注 `# DERIVED / DO NOT EDIT` 的派生索引文件不参与当前 Truth 唯一性校验，默认不读取。
+- 活跃 SOT 不得保留悬空 `RULE-*`/`DEC-*` 裸引用（代码块与显式指向冷历史的链接除外），也不得保留 `Status: Superseded` 块。
+- `docs/sot/manifest.yaml` 为项目拥有的当前 Truth 绑定文件（首次安装初始化，不纳入静态受管校验；普通升级仅同步受管治理条目而不覆写项目条目），绑定当前 Truth digest、ID 与可选的 `kind: exact_resource` / `invariant_ids`。
 
 验证：
 
-- checker 扫描当前 SOT。
+- checker 与 `p2t2c sot refresh-manifest --check` 扫描当前 SOT。
 
 停线条件：
 
-- 当前 Truth 重复、缺失或 digest 漂移。
+- 当前 Truth 重复、缺失、存在悬空裸引用、残留 Superseded 块或 digest 漂移。
 
 ## RULE-GOV-014：模型自治与正确停止
 
@@ -147,9 +148,9 @@ Status: Active
 
 规则：
 
-打开的 0.14.x 工作继续使用 CPK v3、event v1、receipt v1/v2、context/status/evidence/verify/close、固定 review 与原子 close。其 defaults、verification profile、contract digest 和证据语义不得因 0.15 改变。
+打开的 0.14.x 工作继续使用 CPK v3、event v1、receipt v1/v2、context/status/evidence/verify/close、固定 review 与原子 close。其 defaults、verification profile、contract digest 和证据语义不得因新核心改变。
 
-legacy 工具只在发现已有 CPK/run 或显式 legacy 命令时加载。0.15 新工作不得创建 legacy 制品。
+legacy 工具只在发现已有 CPK/run 或显式 legacy 命令时加载。新核心工作不得创建 legacy 制品。
 
 验证：
 
@@ -183,11 +184,11 @@ compact 的正文可用段落、清单或现有项目表格；除稳定 front ma
 
 Status: Active
 
-入口提供版本、工作身份、权威位置和必要边界；模型选择相关原文、完整条款、定义、例外和引用依赖。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口或整份命中文件的默认要求。
+入口提供版本、工作身份、权威位置和必要边界；模型选择相关原文、完整条款、定义、例外和引用依赖。无编号的 SOT 仍读取适用章节；边界不清或冲突时扩大阅读。不存在每步全读入口、整份 `manifest.yaml` 或整份命中文件的默认要求。
 
-有效内容可复用；目标、分支、相关 SOT、依赖或工作区变化时刷新受影响部分。manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
+原生工具 `p2t2c sot search|outline|read` 直接按标准 Markdown 标题解析条款，无需特殊注释标记，支持批量去重并自动附带同文件 `INV-*` 与分级依赖位置。当项目 SOT 规模扩大时，可用 `p2t2c sot index` 派生轻量路由索引，将 AI 启动定位与机器完整性清单 `docs/sot/manifest.yaml` 解耦；manifest、索引和摘要仅定位，不成为另一份手工维护的业务规则。
 
-compact 在 SP、standard 在 tasks 按需保存下一步、待决/阻塞、分支与代码状态、未同步内容和证据/环境限制；无接续需要不写占位交接段。优先使用原生会话能力，不新增独立状态服务。记录存在不代表代码和本机证据已同步，不隐式提交或推送；必要验证环境不可用时如实阻塞完成。
+有效内容可复用；目标、分支、相关 SOT、依赖或工作区变化时刷新受影响部分。compact 在 SP、standard 在 tasks 按需保存下一步、待决/阻塞、分支与代码状态、未同步内容和证据/环境限制；无接续需要不写占位交接段。优先使用原生会话能力，不新增独立状态服务。记录存在不代表代码和本机证据已同步，不隐式提交或推送；必要验证环境不可用时如实阻塞完成。
 
 ## RULE-GOV-018：真实验收与工程职责
 
@@ -215,7 +216,7 @@ compact 与 standard 共用 Tests、Verify、Known blockers、Dangerous operatio
 
 archive --spec 的旧接口与 JSON 语义保持；archive --proposal 定位真实主记录，compact 不虚构 tasks/design 路径。仅安全更新 compact 的 work_status 或 standard tasks 的 status。已完成记录支持幂等，不因后续 SOT 变化重绑或重开。
 
-完成字段由模型维护，不要求用户填表。正常收口调用一次 Archive 即复用其文档检查，不依次追加结构、就绪、全仓校验；这些能力只在诊断、维护或明确项目要求时使用。结构 valid 不等于可归档；定向与全量在相同校验模式下使用相同规则。核心只检查显式声明和引用，不推断所有自然语言义务。归档不生成 receipt、sidecar 或 CR，不执行项目命令；写入前后校验、并发修改保护、中断恢复均必须有效。项目自身清理在核心成功后单独报告。
+完成字段由模型维护，不要求用户填表。正常收口调用一次 Archive 即复用其文档检查，不依次追加结构、就绪、全仓校验或 `sot lint`；这些能力只在诊断、维护或明确项目要求时使用。结构 valid 不等于可归档；定向与全量在相同校验模式下使用相同规则。核心只检查显式声明和引用，不推断所有自然语言义务。归档不生成 receipt、sidecar 或 CR，不执行项目命令；写入前后校验、并发修改保护、中断恢复均必须有效。项目自身清理在核心成功后单独报告。
 
 ## RULE-GOV-020：显式文档迁移
 
@@ -248,59 +249,22 @@ p2t2c docs-migrate --rollback <report>
 - 归档原文被重写。
 - 目标运行时不支持当前布局时，未先恢复兼容布局就执行模板 rollback。
 
-## DEC-GOV-013：方法技能不具有 Truth 权威
-
-Status: Active foundation
-Date: 2026-07-10
-
-决定：
-
-P2T2C 自身 Truth 保持最高方法治理权威；项目方法技能只能辅助执行，不能覆盖 SOT。完整背景与后果保存在 `P2T2C_GOVERNANCE_HISTORY.md#DEC-013`。
-
-## DEC-GOV-014：0.14 分层自治与机器证据
-
-Status: Superseded by DEC-GOV-017 for new work
-Date: 2026-08-26
-
-决定：
-
-CPK v3、event v1、receipt 与固定审查只保留给活动 0.14.x legacy 工作。完整背景与后果保存在 `P2T2C_GOVERNANCE_HISTORY.md#DEC-014`。
-
-## DEC-GOV-015：0.14.1 最小上下文优化
-
-Status: Superseded by DEC-GOV-017 for new work
-Date: 2026-08-27
-
-决定：
-
-context/evidence/verify/close 的等价去重只保留给活动 0.14.x legacy 工作；0.15 新工作删除默认证据控制面。完整背景与后果保存在 `P2T2C_GOVERNANCE_HISTORY.md#DEC-015`。
-
-## DEC-GOV-016：撤回保障控制面候选
-
-Status: Superseded before release by DEC-GOV-017
-Date: 2026-08-31
-
-决定：
-
-assurance/proof/event-v2/receipt-v3 候选不进入 0.15，因为它仍把证明流程置于业务实现之前。完整背景与后果保存在 `P2T2C_GOVERNANCE_HISTORY.md#DEC-016`。
-
-## DEC-GOV-017：采用动作式核心与三域文档治理
-
-Status: Active
-Date: 2026-08-31
-Supersedes: assurance-based 0.15 preview
-
-决定：
-
-P2T2C 新工作采用 Explore、Propose、Apply、可选 Verify、Archive；活动文档收敛为 proposals、specs、sot。代码质量交回项目工程体系，P2T2C 只治理 Truth、人类决策、已知阻断与文档安全。
-
-## RULE-GOV-024：SOT 内容治理
+## RULE-GOV-024：SOT 架构与内容治理
 
 Status: Active
 
-SOT 保存当前有效、约束未来实现或验收的规则。一项业务语义只在一个权威位置定义，其他文档引用具体条款。按职责组织，完整保留适用条件、边界与例外；需要拆分时保持规则 ID、manifest 和引用。当前文档不承载任务流水账或一次性授权历史。
+SOT 保存当前有效、约束未来实现或验收的规则，按四层结构组织：
 
-写作模板是建议，不强制字数、标题顺序或风格检查；模型按需发现重复和整理结构。结构整理不得暗改业务语义。全库清理不是每次任务或本版发布的前置条件。
+1. **活跃规则正文（`docs/sot/<domain>/*.md`）**：每项业务语义仅在一个权威主域定义一次，其他域引用完整 ID 并只写自身职责，禁止跨域镜像复述。
+2. **全局不变量（`INV-*`）**：跨规则公共硬约束集中在领域入口或文件顶部的 `INV-*` 块，域内规则默认继承，不再逐条复述通用守卫样板。
+3. **精确/机器资源（`*_RESOURCES.md` 或 `manifest.yaml` 标记 `kind: exact_resource`）**：大体积字典、Token 表、资产表或冻结 Prompt 与散文正文物理隔离，默认不进入搜索与正文体积预算。
+4. **冷历史（`docs/sot/_history/<domain>/*_HISTORY.md`）**：存放已失效规则、旧方案背景与历史迁移记录，与活跃目录物理隔离。
+
+演进规则在现行条款原地收敛，仍有效的历史版本兼容用紧凑表格或单句保留。活跃 SOT 禁止写入：叠罗汉修订横幅（如 `Amendment:`、`> NNN后继`）、`Status: Superseded` / `Partially superseded`、一次性实验/试跑流水账、临时工具调用 ID、单次执行日志或完整测试断言脚本；`manifest.yaml` 的 `topics` 只保留短定位词。
+
+结构整理与冷迁属于 R1，不得暗改业务语义或静默丢失有效例外。冷迁或合并旧 ID 须遵循无损三步闭环：先提取仍生效约束写入目标现行 `RULE-*`，再将原文逐字保全至 `docs/sot/_history/<domain>/`，最后清理活跃区裸引用并执行 `p2t2c sot refresh-manifest`（批量整理建议记录映射账本）。
+
+基础结构完整性（`RULE-GOV-009`）始终生效；单文件散文体积预算（默认建议 25,000 字符）、叠罗汉/噪声拦截与派生索引新鲜度校验通过可选 `.p2t2c/sot_policy.yaml` 按项目规模在 `advisory` / `strict` 间配置，由 `p2t2c sot lint` 或项目 CI 按需执行，不绑入日常 `archive`，全库清理不是普通交付的前置条件。
 
 ## RULE-GOV-025：文档操作与恢复
 
@@ -314,9 +278,28 @@ create 只生成所选格式的机械外壳，省略形态参数时保持 standa
 
 Status: Active
 
-0.16 compact 仍为候选能力；接入支持时由模型为适用的简单 R1 优先选择，未支持时沿用 standard。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。长期效率评估、固定样本数、所有工具或跨设备试点不作为普通交付及简化方法启用的前置条件。未验证的平台与效率比例不作保证，当前实际失败仍须处理。
+compact 在接入支持时由模型为适用的简单 R1 优先选择，未支持时沿用 standard。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。长期效率评估、固定样本数、所有工具或跨设备试点不作为普通交付及简化方法启用的前置条件。未验证的平台与效率比例不作保证，当前实际失败仍须处理。
 
-普通升级不改项目拥有的配置、SOT、活动记录和 legacy 字节。 回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何不兼容 v2，包括 completed，均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次管理的状态，保留用户新增内容。
+普通升级不改项目拥有的配置、SOT、活动记录和 legacy 字节；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径，完整保留项目自身条目并支持字节级回滚。回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何不兼容 v2，包括 completed，均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次安装创建的状态，保留用户新增内容。
+
+## DEC-GOV-013：方法技能不具有 Truth 权威
+
+Status: Active foundation
+Date: 2026-07-10
+
+决定：
+
+P2T2C 自身 Truth 保持最高方法治理权威；项目方法技能只能辅助执行，不能覆盖 SOT。完整背景与后果保存在 [P2T2C_GOVERNANCE_HISTORY.md](../_history/governance/P2T2C_GOVERNANCE_HISTORY.md#DEC-013)。
+
+## DEC-GOV-017：采用动作式核心与三域文档治理
+
+Status: Active
+Date: 2026-08-31
+Supersedes: assurance-based 0.15 preview
+
+决定：
+
+P2T2C 新工作采用 Explore、Propose、Apply、可选 Verify、Archive；活动文档收敛为 proposals、specs、sot。代码质量交回项目工程体系，P2T2C 只治理 Truth、人类决策、已知阻断与文档安全。被取代的 0.14/0.14.1 与撤回候选记录见 [P2T2C_GOVERNANCE_HISTORY.md](../_history/governance/P2T2C_GOVERNANCE_HISTORY.md#DEC-014)。
 
 ## DEC-GOV-020：按目标自治与紧凑记录的受控试用
 
@@ -325,3 +308,14 @@ Date: 2026-11-09
 Supersedes: DEC-GOV-017 for new core work where stated
 
 决定：按用户启动 0.16 实施及随后明确的“一个人跟 AI 稳定快速推进”“不要因流程降低效率”要求，以目标、真实结果、必要决定和最小接续为核心。方法由模型自主选择，简单 R1 在接入支持时优先单记录；standard v1 与 legacy 兼容保留。正常收口不叠加重复校验，不强制长期对照试点；按影响完成必要检查，保护用户内容，如实限定未验证范围。工具内部保护不转化为日常审批步骤。
+
+## DEC-GOV-021：SOT 四层架构、原生零标记工具链与分级防熵增治理
+
+Status: Active
+Date: 2026-11-28
+
+决定：在保持 `DEC-GOV-020` 轻量高效核心的前提下，补齐 SOT 随长期迭代演进的架构与工具能力：
+1. 确立活跃正文 / `INV-*` 全局不变量 / 精确资源 / `docs/sot/_history/` 冷历史四层拓扑，以及无损冷迁义务保全协议；清理活跃治理中已取代的旧 DEC。
+2. 提供零外部依赖的纯 Perl `p2t2c sot` 工具链（`search/outline/read/refresh-manifest/index/lint`），直接按标准 Markdown 标题解析条款，免除手工 HTML 边界标记维护税，并允许大项目以自动派生索引解耦 `manifest.yaml` 启动开销。
+3. 门禁按风险分层：ID 唯一性（含多段编号）、活跃悬空引用与禁止 `Status: Superseded` 默认生效；单文件散文预算、反叠罗汉与临时噪声检测通过可选 `.p2t2c/sot_policy.yaml` 默认 `advisory`、大项目按需切 `strict`，且不捆绑进日常 `archive`。
+4. 将 `docs/sot/manifest.yaml` 转为首次安装初始化的项目拥有契约文件，将 `P2T2C_GOVERNANCE_HISTORY.md` 归位 `docs/sot/_history/governance/`，消除消费项目更新业务 SOT 时的受管校验冲突。

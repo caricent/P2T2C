@@ -1,0 +1,14 @@
+# Optional SOT health and anti-entropy policy (copy to .p2t2c/sot_policy.yaml to enable)
+# Without this file, `p2t2c sot lint` defaults to advisory mode (warnings only).
+# When project SOT grows (for example >= 15 active prose files or >= 100 KB), switch to strict in CI.
+schema_version: 1
+sot_policy:
+  mode: advisory # off | advisory | strict
+  active_prose_char_budget: 25000 # Per-file active prose char budget; 0 disables budget checks
+  budget_exempt_paths: [] # Extra relative paths exempt beyond exact_resource and P2T2C_GOVERNANCE.md
+  forbid_partially_superseded: true
+  forbid_stacked_amendments: true
+  forbid_temp_noise_patterns:
+    - "call_[0-9a-f]{10,}"
+  derived_index_path: "none" # Set to "docs/sot/INDEX.md" or a project path to enforce index freshness
+  custom_forbidden_terms: [] # Project-specific forbidden literal terms in active prose

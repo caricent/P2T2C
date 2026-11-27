@@ -14,6 +14,7 @@ Usage:
   p2t2c archive --spec NNN-name [--record-digest SHA256] [--json]
   p2t2c validate-docs [--proposal SP-YYYYMMDD-name] [--ready] [--json]
   p2t2c recover --proposal SP-YYYYMMDD-name [--json]
+  p2t2c sot <search|outline|read|refresh-manifest|index|lint> [options]
   p2t2c docs-migrate --dry-run|--apply|--rollback REPORT [migration options]
 
 Legacy 0.14.x work only:
@@ -37,6 +38,15 @@ case "$command_name" in
     documents_command="$command_name"
     [[ "$command_name" == "validate-docs" ]] && documents_command="validate"
     exec perl "$documents_runner" "$documents_command" "$@"
+    ;;
+  sot)
+    sot_runner="$script_dir/p2t2c_sot.pl"
+    [[ -f "$sot_runner" && ! -L "$sot_runner" ]] || {
+      echo "ERROR: SOT tooling is not installed" >&2
+      exit 2
+    }
+    shift
+    exec perl "$sot_runner" "$@"
     ;;
   docs-migrate)
     migration_runner="$script_dir/p2t2c_docs_migrate.pl"

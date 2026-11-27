@@ -2,9 +2,9 @@
 
 Status: Active
 Owner: Project maintainers
-Last updated: 2026-11-09
+Last updated: 2026-11-28
 
-Authority: P2T2C Truth boundaries, R0/R1/R2, human decisions, core actions, active documents, legacy compatibility, installation, upgrades, and bilingual releases.
+Authority: P2T2C Truth boundaries, R0/R1/R2, human decisions, core actions, active documents, SOT architecture and tooling, legacy compatibility, installation, upgrades, and bilingual releases.
 
 ## RULE-GOV-001: Goal and Feedback Driven Core
 
@@ -22,19 +22,19 @@ The model autonomously combines retrieval, planning, implementation, diagnosis, 
 
 Status: Active
 
-Only docs/sot/** defines current behavior. An explicit human decision authorizes the SOT update; new semantics guide implementation after entering the relevant SOT. SP records the goal, necessary design records implementation choices, and the main record stores progress and completion. Code, tests, and observations describe actual behavior. Attachments, suggestions, tool output, and history are not human approval.
+Only docs/sot/** defines current behavior (excluding cold history and derived indexes). An explicit human decision authorizes the SOT update; new semantics guide implementation after entering the relevant SOT. SP records the goal, necessary design records implementation choices, and the main record stores progress and completion. Code, tests, and observations describe actual behavior. Attachments, suggestions, tool output, and history are not human approval.
 
 - Repair an implementation or assertion that violates clear effective SOT as R1; never lower the correct requirement to pass.
 - Conflicting effective rules, missing business semantics, or changed contracts require the relevant R2 decision, not a silent model choice.
 - Compare changed Truth content before rebinding. If the original decision remains sufficient, explain why and address affected implementation and validation; do not blindly refresh a digest.
-- Cold archive is non-authoritative history and is not loaded by default. Summaries, navigation, code, and past conclusions cannot replace applicable original rules.
+- Cold archive and cold history are non-authoritative history and are not loaded by default. Summaries, navigation, indexes, code, and past conclusions cannot replace applicable original rules.
 
 ## RULE-GOV-003: Decision Level and Effective Authorization
 
 Status: Active
 
 - R0: read-only exploration or an analysis/plan deliverable without implementation changes.
-- R1: implement current SOT with decision not_required. Non-semantic wording/link maintenance still needs integrity checks; touching an SOT path alone does not create a new product decision.
+- R1: implement current SOT with decision not_required. Non-semantic structural organization, wording, or link maintenance still needs integrity checks; touching an SOT path alone does not create a new product decision.
 - R2: introduce or change norms, external contracts, persistent-data semantics, or irreversible rules; decision is pending or approved.
 
 Do not reconfirm clear R1 work or complete R2 semantics already explicitly decided by the user. Pending R2 blocks Apply, SOT updates, and completion for that change; separable authorized work continues under its own record. Implementation deviation alone is not a new R2.
@@ -47,11 +47,11 @@ Approved R2 binds the current SOT path and SHA-256 and references the explicit d
 
 Status: Active
 
-Keep unique stable RULE-* identities. Store durable DEC-* rationale in the owning SOT, limited to the current choice, applicability, and necessary reasoning. Update current rules in place instead of appending conflicting patches.
+Keep unique stable `RULE-*` identities. Centralize shared cross-clause hard constraints in `INV-*` global invariant blocks at the domain entry or file top. Store durable `DEC-*` rationale in the owning SOT, limited to the current choice, applicability, core reasoning, and necessary rejected options. Executable business or operational requirements belong in `RULE-*`, never buried inside one-off evaluation or process `DEC-*` records.
 
-Old rationale and superseded content belong in non-authoritative history or Git history; active exceptions remain discoverable in current SOT. One-time action authorization, progress, and actual check results belong in the relevant work record, not permanent business rules. Do not create new active ADRs.
+Update current rules in place instead of stacking patch banners or keeping parallel multi-generation prose. Move old rationale and superseded content to cold history (`docs/sot/_history/`) or Git history; active SOT keeps no `Status: Superseded` blocks, while active compatibility boundaries and exceptions remain discoverable in current SOT. One-time action authorization, trial progress, and actual check results belong in the relevant work record, not permanent business rules. Do not create new active ADRs.
 
-Keep Rule/DEC identities, references, and the manifest intact. Writing style is not a separate approval gate.
+Keep Rule/DEC/INV identities, references, and the manifest intact. Writing preferences are not a separate approval gate.
 
 ## RULE-GOV-006: Two Monolingual Release Roots
 
@@ -61,7 +61,7 @@ Rule:
 
 - `P2T2C_EN/` and `P2T2C_CN/` are self-contained monolingual release roots.
 - Stable paths, front matter, states, scripts, and migration behavior match.
-- Cold archived originals may retain historical language and are excluded from current-language checks.
+- Cold archived and cold history originals may retain historical language and are excluded from current-language checks.
 
 Validation:
 
@@ -83,7 +83,7 @@ Active documents exist only under:
 - `docs/specs/`
 - `docs/sot/`
 
-`docs/reference/archive/` is cold history; `.p2t2c/` contains tools, templates, migration, and legacy compatibility. New work does not use root `docs/reference/archive/specs/`, `docs/reference/archive/change_packs/`, `docs/reference/archive/closure/`, or `docs/reference/archive/adr/`.
+`docs/reference/archive/` and `docs/sot/_history/` are cold history; `.p2t2c/` contains tools, templates, migration, and legacy compatibility. New work does not use root `docs/reference/archive/specs/`, `docs/reference/archive/change_packs/`, `docs/reference/archive/closure/`, or `docs/reference/archive/adr/`.
 
 Validation:
 
@@ -91,7 +91,7 @@ Validation:
 
 Stop condition:
 
-- Installation overwrites project-owned SP, design, tasks, or SOT.
+- Installation overwrites project-owned SP, design, tasks, manifest, or SOT.
 
 ## RULE-GOV-008: Root Entry Files
 
@@ -117,17 +117,18 @@ Status: Active
 
 Rule:
 
-- Rule and Decision IDs in non-history SOT are unique.
-- `history.md` and `*_HISTORY.md` do not participate in current Rule uniqueness.
-- The SOT manifest binds current Truth digests and IDs.
+- Active `RULE-*`, `DEC-*`, and `INV-*` IDs in non-history SOT are globally unique, natively supporting multi-segment stable IDs (such as `RULE-AREA-NNN` or `RULE-AREA-MMM-NNN`).
+- `docs/sot/_history/**`, `history.md`, `*_HISTORY.md`, and derived index files explicitly marked `# DERIVED / DO NOT EDIT` do not participate in current Truth uniqueness and are not read by default.
+- Active SOT must not retain dangling bare `RULE-*`/`DEC-*` references (excluding fenced code blocks and explicit links into cold history) or `Status: Superseded` blocks.
+- `docs/sot/manifest.yaml` is a project-owned Truth binding file (seeded on fresh install and excluded from static release checksums; ordinary upgrades sync only managed governance entries without overwriting project entries), binding current Truth digests, IDs, and optional `kind: exact_resource` / `invariant_ids`.
 
 Validation:
 
-- Checker scans current SOT.
+- Checker and `p2t2c sot refresh-manifest --check` scan current SOT.
 
 Stop condition:
 
-- Current Truth is duplicated, missing, or digest-stale.
+- Current Truth is duplicated, missing, has dangling bare references, retains Superseded blocks, or is digest-stale.
 
 ## RULE-GOV-014: Model Autonomy and Correct Stopping
 
@@ -147,9 +148,9 @@ Status: Active
 
 Rule:
 
-Open 0.14.x work continues with CPK v3, event v1, receipt v1/v2, context/status/evidence/verify/close, fixed reviews, and atomic close. Its defaults, verification profiles, contract digests, and evidence semantics do not change in 0.15.
+Open 0.14.x work continues with CPK v3, event v1, receipt v1/v2, context/status/evidence/verify/close, fixed reviews, and atomic close. Its defaults, verification profiles, contract digests, and evidence semantics do not change in the new core.
 
-Legacy tools load only when an existing CPK/run or explicit legacy command is present. New 0.15 work never creates legacy artifacts.
+Legacy tools load only when an existing CPK/run or explicit legacy command is present. New core work never creates legacy artifacts.
 
 Validation:
 
@@ -183,11 +184,11 @@ Expand only active compact into v1 standard when complexity or R2 semantics requ
 
 Status: Active
 
-Entry points locate the version, work identity, authority, and necessary boundaries. The model selects applicable original clauses, definitions, exceptions, and dependencies. Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point or entire matching file on each step.
+Entry points locate the version, work identity, authority, and necessary boundaries. The model selects applicable original clauses, definitions, exceptions, and dependencies. Existing unnumbered SOT still requires relevant sections; broaden reading for uncertainty or conflict. No default rereading of every entry point, full `manifest.yaml`, or entire matching file on each step.
 
-Reuse still-valid content. Refresh affected context when goals, branches, related SOT, dependencies, or workspace content change. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
+Native `p2t2c sot search|outline|read` parses clauses directly from standard Markdown headings without special comment markers, deduplicates shared parents in batch reads, and automatically attaches same-file `INV-*` invariants and tiered dependency locators. As project SOT grows, derive a compact routing index with `p2t2c sot index` to decouple AI startup routing from machine integrity binding in `docs/sot/manifest.yaml`. Manifests, indexes, and summaries locate authority, not another manually maintained business specification.
 
-Persist necessary next actions, pending decisions/blockers, branch/code state, unsynchronized work, and evidence/environment limitations in compact SP or standard tasks. Omit empty handoffs. Use native session capabilities rather than a separate state service. A record does not synchronize code or local evidence; never implicitly commit/push, and report missing required validation environments honestly.
+Reuse still-valid content. Refresh affected context when goals, branches, related SOT, dependencies, or workspace content change. Persist necessary next actions, pending decisions/blockers, branch/code state, unsynchronized work, and evidence/environment limitations in compact SP or standard tasks. Omit empty handoffs. Use native session capabilities rather than a separate state service. A record does not synchronize code or local evidence; never implicitly commit/push, and report missing required validation environments honestly.
 
 ## RULE-GOV-018: Real Acceptance and Project Engineering
 
@@ -215,7 +216,7 @@ Compact and standard share the six existing Completion fields and v1 enums: Test
 
 Preserve archive --spec arguments and JSON. archive --proposal resolves the real main record without fictional tasks/design paths for compact. Safely update only compact work_status or standard tasks.status. Completed records are idempotent and are not rebound or reopened by later SOT changes.
 
-The model maintains completion fields rather than asking the user to fill forms. Normal closure invokes Archive once and reuses its document checks, without preceding structural, readiness, and repository-wide validation. Those tools serve diagnosis, maintenance, or explicit project requirements. Structural valid does not mean ready to archive. Targeted and global validation share rules for the same mode. The core checks explicit declarations and references, not every natural-language obligation. Archive creates no receipt, sidecar, or CR and runs no project commands. Before/after validation, concurrent-edit protection, and interruption recovery are required. Project-owned cleanup reports separately after core success.
+The model maintains completion fields rather than asking the user to fill forms. Normal closure invokes Archive once and reuses its document checks, without preceding structural, readiness, repository-wide validation, or `sot lint`. Those tools serve diagnosis, maintenance, or explicit project requirements. Structural valid does not mean ready to archive. Targeted and global validation share rules for the same mode. The core checks explicit declarations and references, not every natural-language obligation. Archive creates no receipt, sidecar, or CR and runs no project commands. Before/after validation, concurrent-edit protection, and interruption recovery are required. Project-owned cleanup reports separately after core success.
 
 ## RULE-GOV-020: Explicit Document Migration
 
@@ -248,59 +249,22 @@ Stop conditions:
 - Archived originals are rewritten.
 - Template rollback targets a runtime that cannot read the layout before restoring a compatible document layout.
 
-## DEC-GOV-013: Method skills have no Truth authority
-
-Status: Active foundation
-Date: 2026-07-10
-
-Decision:
-
-P2T2C Truth remains authoritative for method governance. Project method skills may assist execution but cannot override SOT. Full context and consequences remain in `P2T2C_GOVERNANCE_HISTORY.md#DEC-013`.
-
-## DEC-GOV-014: 0.14 layered autonomy and machine evidence
-
-Status: Superseded by DEC-GOV-017 for new work
-Date: 2026-08-26
-
-Decision:
-
-CPK v3, event v1, receipts, and fixed review remain only for active 0.14.x legacy work. Full context and consequences remain in `P2T2C_GOVERNANCE_HISTORY.md#DEC-014`.
-
-## DEC-GOV-015: 0.14.1 minimal-context optimization
-
-Status: Superseded by DEC-GOV-017 for new work
-Date: 2026-08-27
-
-Decision:
-
-Equivalent deduplication in context/evidence/verify/close remains only for active 0.14.x legacy work; 0.15 new work removes the default evidence control plane. Full context and consequences remain in `P2T2C_GOVERNANCE_HISTORY.md#DEC-015`.
-
-## DEC-GOV-016: Withdraw the assurance-control-plane candidate
-
-Status: Superseded before release by DEC-GOV-017
-Date: 2026-08-31
-
-Decision:
-
-The assurance/proof/event-v2/receipt-v3 candidate is not part of 0.15 because it still placed proof process ahead of business implementation. Full context and consequences remain in `P2T2C_GOVERNANCE_HISTORY.md#DEC-016`.
-
-## DEC-GOV-017: Adopt Core Actions and Three-domain Document Governance
-
-Status: Active
-Date: 2026-08-31
-Supersedes: assurance-based 0.15 preview
-
-Decision:
-
-New P2T2C work uses Explore, Propose, Apply, optional Verify, and Archive. Active documents are proposals, specs, and SOT. Code quality returns to the project engineering system; P2T2C governs Truth, human decisions, known blockers, and document safety.
-
-## RULE-GOV-024: SOT Content Governance
+## RULE-GOV-024: SOT Architecture and Content Governance
 
 Status: Active
 
-SOT holds current effective rules constraining future implementation or acceptance. Define each business meaning in one authoritative location and reference specific clauses elsewhere. Organize by responsibility and preserve conditions, boundaries, and exceptions. Splits retain Rule IDs, manifests, and references. Current SOT is not a task log or one-time authorization history.
+SOT holds current effective rules constraining future implementation or acceptance across four architectural layers:
 
-Templates advise writing, not fixed word counts, heading order, or style gates. The model identifies duplication and organizes content as needed without changing semantics under the guise of cleanup. Whole-repository cleanup is not a prerequisite for each task or this release.
+1. **Active rule prose (`docs/sot/<domain>/*.md`)**: define each business meaning once in its primary owning domain; reference full IDs elsewhere and state only local responsibility without cross-domain prose duplication.
+2. **Global invariants (`INV-*`)**: centralize cross-clause hard constraints in `INV-*` blocks at domain entries or file tops; domain rules inherit them by default instead of repeating guard boilerplate.
+3. **Exact/machine resources (`*_RESOURCES.md` or `kind: exact_resource` in `manifest.yaml`)**: separate large dictionaries, token catalogs, asset registries, and frozen prompts from rule prose so they stay outside default search and prose budgets.
+4. **Cold history (`docs/sot/_history/<domain>/*_HISTORY.md`)**: store retired rules, old rationale, and migration records physically outside active domain directories.
+
+Update evolving rules in place and express still-valid historical compatibility via compact tables or single sentences. Active SOT must not contain stacked amendment banners (`Amendment:`, stacked successor banners), `Status: Superseded` / `Partially superseded`, one-off experiment/trial spend logs, temporary tool-call IDs, single-run logs, or full test assertion scripts. Keep `manifest.yaml` `topics` to short locator terms.
+
+Structural reorganization and cold retirement are R1 and must never silently alter semantics or drop active exceptions. Retiring or merging old IDs follows a lossless three-step closure: extract all still-active obligations into target current `RULE-*` clauses, copy the original text verbatim into `docs/sot/_history/<domain>/`, and clean up active bare references followed by `p2t2c sot refresh-manifest` (batch cleanups should keep a mapping ledger).
+
+Core structural integrity (`RULE-GOV-009`) always applies. Single-file active prose budgets (default advisory 25,000 chars), anti-stacking/noise rules, and derived index freshness checks are configured per project scale via optional `.p2t2c/sot_policy.yaml` (`advisory` or `strict`), invoked on demand or in CI via `p2t2c sot lint` without binding into everyday `archive` or requiring whole-repository cleanup for ordinary work.
 
 ## RULE-GOV-025: Document Operations and Recovery
 
@@ -314,9 +278,28 @@ Creation, expansion, and compact Archive use transactions bound to target identi
 
 Status: Active
 
-Compact in 0.16 remains a candidate capability. The model prefers it for eligible simple R1 in supported integrations and uses standard otherwise. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence. Long-term efficiency studies, fixed sample counts, every tool, and cross-device trials are not prerequisites for ordinary delivery or adopting simpler methods. Make no unsupported platform or speed claims; resolve actual current failures.
+The model prefers compact for eligible simple R1 in supported integrations and uses standard otherwise. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence. Long-term efficiency studies, fixed sample counts, every tool, and cross-device trials are not prerequisites for ordinary delivery or adopting simpler methods. Make no unsupported platform or speed claims; resolve actual current failures.
 
-Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject incompatible v2 records, including completed ones, with their paths rather than converting them. Failed-install rollback restores only managed installation state and preserves user additions.
+Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs up the file and syncs only managed governance entries and cold-history roots while preserving all project entries and supporting byte-exact rollback. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject incompatible v2 records, including completed ones, with their paths rather than converting them. Failed-install rollback restores only state created by the installation and preserves user additions.
+
+## DEC-GOV-013: Method skills have no Truth authority
+
+Status: Active foundation
+Date: 2026-07-10
+
+Decision:
+
+P2T2C Truth remains authoritative for method governance. Project method skills may assist execution but cannot override SOT. Full context and consequences remain in [P2T2C_GOVERNANCE_HISTORY.md](../_history/governance/P2T2C_GOVERNANCE_HISTORY.md#DEC-013).
+
+## DEC-GOV-017: Adopt Core Actions and Three-domain Document Governance
+
+Status: Active
+Date: 2026-08-31
+Supersedes: assurance-based 0.15 preview
+
+Decision:
+
+New P2T2C work uses Explore, Propose, Apply, optional Verify, and Archive. Active documents are proposals, specs, and SOT. Code quality returns to the project engineering system; P2T2C governs Truth, human decisions, known blockers, and document safety. Superseded 0.14/0.14.1 and withdrawn candidate records remain in [P2T2C_GOVERNANCE_HISTORY.md](../_history/governance/P2T2C_GOVERNANCE_HISTORY.md#DEC-014).
 
 ## DEC-GOV-020: Goal Driven Autonomy and Controlled Compact Trial
 
@@ -325,3 +308,14 @@ Date: 2026-11-09
 Supersedes: DEC-GOV-017 for new core work where stated
 
 Decision: Follow the user's 0.16 implementation request and subsequent explicit direction to enable fast, reliable collaboration between one person and AI without workflow-induced slowdown. Center goals, real outcomes, necessary decisions, and minimal continuation. The model owns methods and prefers one record for eligible simple R1 when integration supports it. Preserve standard v1 and legacy compatibility. Avoid repeated closure checks and mandatory long-term comparative trials; complete impact-appropriate checks, preserve user content, and disclose unverified scope. Internal safeguards do not become everyday approval steps.
+
+## DEC-GOV-021: Four-Layer SOT Architecture, Zero-Annotation Native CLI, and Tiered Guardrails
+
+Status: Active
+Date: 2026-11-28
+
+Decision: Preserve the lightweight solo-plus-AI core of `DEC-GOV-020` while adding architectural and tooling foundations for long-lived SOT evolution:
+1. Establish four SOT layers—active prose, `INV-*` global invariants, exact/machine resources, and `docs/sot/_history/` cold history—plus lossless cold-retirement obligation preservation; retire superseded DEC blocks from active governance prose.
+2. Provide a zero-dependency pure-Perl `p2t2c sot` CLI (`search`, `outline`, `read`, `refresh-manifest`, `index`, `lint`) that slices clauses directly from standard Markdown headings with no manual HTML boundary comments and lets larger projects decouple startup routing from `manifest.yaml`.
+3. Tier enforcement by severity: ID uniqueness (including multi-segment IDs), dangling active references, and forbidding `Status: Superseded` always enforce; prose size budgets, anti-stacking, and temporary-noise checks default to `advisory` via optional `.p2t2c/sot_policy.yaml` and escalate to `strict` when projects choose, without attaching to everyday `archive`.
+4. Move `docs/sot/manifest.yaml` to install-seeded project ownership and move `P2T2C_GOVERNANCE_HISTORY.md` into `docs/sot/_history/governance/` to eliminate managed-checksum friction on ordinary SOT updates.

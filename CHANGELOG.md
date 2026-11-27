@@ -2,6 +2,15 @@
 
 All notable changes to P2T2C are documented here.
 
+## 0.17.0 - 2026-11-28
+
+- Established a four-layer SOT architecture contract (`RULE-GOV-004`, `RULE-GOV-009`, `RULE-GOV-017`, `RULE-GOV-024`, `DEC-GOV-021`): single-domain active prose revised in place, `INV-*` global invariant blocks, isolated exact/machine resources (`*_RESOURCES.md` or `kind: "exact_resource"`), and first-class `docs/sot/_history/` cold history with a lossless three-step cold-retirement protocol.
+- Retired superseded historical DEC blocks (`DEC-GOV-014`, `DEC-GOV-015`, `DEC-GOV-016`) from active `P2T2C_GOVERNANCE.md` and moved `P2T2C_GOVERNANCE_HISTORY.md` into `docs/sot/_history/governance/` with transactional obsolete-path cleanup on upgrade.
+- Added zero-dependency pure-Perl `P2T2C::SOT` and `p2t2c sot` CLI (`search`, `outline`, `read --compact`, `refresh-manifest`, `index`, `lint`) that slices clauses directly from standard Markdown headings without manual HTML boundary comments and decouples compact AI routing indexes from `docs/sot/manifest.yaml`.
+- Upgraded `Checker.pm`, `Documents.pm`, and `DocsMigration.pm` to natively support multi-segment `RULE-*`/`DEC-*`/`INV-*` IDs, recognize `docs/sot/_history/**` and `# DERIVED / DO NOT EDIT` index files, and enforce core structural integrity (unique IDs, no dangling active bare references, no active `Status: Superseded`).
+- Added optional `.p2t2c/sot_policy.yaml` (template in `.p2t2c/templates/truth/sot_policy.example.yaml`) for tiered `off`/`advisory`/`strict` anti-entropy checks (per-file prose char budget, `Partially superseded`, stacked amendment banners, temporary noise patterns, custom forbidden terms, and derived index freshness) without attaching to everyday `archive`.
+- Moved `docs/sot/manifest.yaml` to install-seeded project ownership (excluded from static release checksums; seeded from `.p2t2c/templates/truth/manifest.example.yaml` on fresh install; upgrades transactionally back up and sync only managed governance entries and cold-history roots with byte-exact rollback).
+
 ## 0.16.0-rc.1 - 2026-11-09
 
 - Release candidate for fast, reliable solo collaboration with AI. Prefer compact for eligible simple R1 in supported integrations; retain standard elsewhere and when create omits its shape. Scope is P2T2C templates and isolated tool validation; consumer repository integration is excluded. No stable-release or fixed-speed claim.

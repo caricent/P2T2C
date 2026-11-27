@@ -1,0 +1,14 @@
+# 可选 SOT 健康与防反弹策略（复制到 .p2t2c/sot_policy.yaml 生效）
+# 缺失此文件时，p2t2c sot lint 默认采用 advisory 模式（仅提示，不阻断）。
+# 项目 SOT 规模扩大后（如活跃正文 >= 15 份或 >= 100KB），建议设为 strict 并接入 CI。
+schema_version: 1
+sot_policy:
+  mode: advisory # off | advisory | strict
+  active_prose_char_budget: 25000 # 单份活跃散文正文字符预算；0 表示关闭
+  budget_exempt_paths: [] # 除 exact_resource 与 P2T2C_GOVERNANCE.md 外的额外豁免相对路径
+  forbid_partially_superseded: true
+  forbid_stacked_amendments: true
+  forbid_temp_noise_patterns:
+    - "call_[0-9a-f]{10,}"
+  derived_index_path: "none" # 启用派生索引时可设为 "docs/sot/INDEX.md" 或项目自定义路径
+  custom_forbidden_terms: [] # 项目自有业务禁词（纯字面匹配）

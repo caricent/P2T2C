@@ -138,12 +138,18 @@ manifest_diff="$(diff -u <(stable_manifest "$en/docs/sot/manifest.yaml") <(stabl
   error "stable docs/sot manifest contract differs"
 }
 
+seed_manifest_diff="$(diff -u <(stable_manifest "$en/.p2t2c/templates/truth/manifest.example.yaml") <(stable_manifest "$cn/.p2t2c/templates/truth/manifest.example.yaml") || true)"
+[[ -z "$seed_manifest_diff" ]] || {
+  echo "$seed_manifest_diff" >&2
+  error "stable manifest seed template contract differs"
+}
+
 rule_contract() {
   local root="$1"
-  grep -hE '^## RULE-[A-Z]+-[0-9]+' \
+  grep -hE '^## RULE-[A-Z0-9-]+' \
     "$root/docs/sot/governance/P2T2C_GOVERNANCE.md" \
-    "$root/docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md" \
-    | grep -oE 'RULE-[A-Z]+-[0-9]+' | LC_ALL=C sort
+    "$root/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" \
+    | grep -oE 'RULE-[A-Z0-9-]+' | LC_ALL=C sort
 }
 
 rule_diff="$(diff -u <(rule_contract "$en") <(rule_contract "$cn") || true)"
@@ -252,7 +258,7 @@ adr_diff="$(diff -u <(adr_contract "$en") <(adr_contract "$cn") || true)"
 
 decision_contract() {
   local root="$1"
-  grep -hE '^## DEC-[A-Z0-9._-]+' "$root"/docs/sot/**/*.md 2>/dev/null \
+  find "$root/docs/sot" -type f -name '*.md' ! -path '*/_history/*' ! -name '*_HISTORY.md' -exec grep -hE '^#{2,3} DEC-[A-Z0-9._-]+' {} + 2>/dev/null \
     | grep -oE 'DEC-[A-Z0-9._-]+' | LC_ALL=C sort || true
 }
 
@@ -303,7 +309,9 @@ project_overlay_diff="$(diff -u \
 }
 
 for root in "$en" "$cn"; do
-  grep -q '^version: "0.16.0-rc.1"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.16.0-rc.1"
+  grep -q '^version: "0.17.0"$' "$root/.p2t2c/manifest.yaml" || error "$root manifest is not version 0.17.0"
+  grep -q 'sot_manifest_ownership: "project_owned_initialized_on_fresh_install_not_release_managed"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare project-owned SOT manifest"
+  cmp -s "$root/docs/sot/manifest.yaml" "$root/.p2t2c/templates/truth/manifest.example.yaml" || error "$root docs/sot/manifest.yaml differs from manifest seed template"
   grep -q 'managed_files: ".p2t2c/managed-files.txt"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare managed-files.txt"
   grep -q 'managed_modes: ".p2t2c/managed-modes.txt"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare managed-modes.txt"
   grep -q 'new_work_profile: "p2t2c-core-v1"' "$root/.p2t2c/manifest.yaml" || error "$root manifest does not declare core-v1"
@@ -333,6 +341,9 @@ for root in "$en" "$cn"; do
   if managed_paths "$root/$managed_manifest" | grep -qx '.p2t2c/project_config.yaml'; then
     error "$root project-owned project_config.yaml must not be managed"
   fi
+  if managed_paths "$root/$managed_manifest" | grep -qx 'docs/sot/manifest.yaml'; then
+    error "$root project-owned docs/sot/manifest.yaml must not be managed"
+  fi
   if grep -q '^verification:' "$root/.p2t2c/templates/project_config.example.yaml"; then
     error "$root compact project overlay duplicates inherited verification"
   fi
@@ -342,7 +353,12 @@ for root in "$en" "$cn"; do
   [[ -f "$root/.p2t2c/migrations/0.13.0-to-0.14.0.md" ]] || error "$root missing 0.13.0-to-0.14.0 migration"
   [[ -f "$root/.p2t2c/migrations/0.14.0-to-0.14.1.md" ]] || error "$root missing 0.14.0-to-0.14.1 migration"
   [[ -f "$root/.p2t2c/migrations/0.14.1-to-0.15.0.md" ]] || error "$root missing 0.14.1-to-0.15.0 migration"
+  [[ -f "$root/.p2t2c/migrations/0.15.0-to-0.16.0.md" ]] || error "$root missing 0.15.0-to-0.16.0 migration"
+  [[ -f "$root/.p2t2c/migrations/0.16.0-to-0.17.0.md" ]] || error "$root missing 0.16.0-to-0.17.0 migration"
   [[ -x "$root/.p2t2c/bin/p2t2c" ]] || error "$root dispatcher is missing or not executable"
+  [[ -x "$root/.p2t2c/bin/p2t2c_sot.pl" && -f "$root/.p2t2c/lib/P2T2C/SOT.pm" ]] || error "$root native SOT tooling is missing"
+  [[ -f "$root/docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || error "$root governance history is missing from docs/sot/_history/governance/"
+  [[ ! -e "$root/docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md" ]] || error "$root legacy governance history path still exists"
   [[ -f "$root/.p2t2c/bin/p2t2c_documents.pl" && -f "$root/.p2t2c/lib/P2T2C/Documents.pm" ]] || error "$root core document engine is missing"
   [[ -f "$root/.p2t2c/bin/p2t2c_docs_migrate.pl" && -f "$root/.p2t2c/lib/P2T2C/DocsMigration.pm" ]] || error "$root docs-migrate is missing"
   [[ -f "$root/docs/proposals/README.md" && -f "$root/docs/specs/README.md" && -f "$root/docs/reference/archive/README.md" ]] || error "$root core document roots are incomplete"
