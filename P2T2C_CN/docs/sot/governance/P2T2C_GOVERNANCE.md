@@ -84,7 +84,7 @@ Status: Active
 - `docs/specs/`
 - `docs/sot/`
 
-`docs/reference/archive/` 与 `docs/sot/_history/` 是冷历史；`.p2t2c/` 保存工具、模板、迁移和 legacy 兼容引擎。新工作不使用根 `docs/reference/archive/specs/`、`docs/reference/archive/change_packs/`、`docs/reference/archive/closure/` 或 `docs/reference/archive/adr/`。
+`docs/reference/archive/` 与 `docs/sot/_history/` 是冷历史；`.p2t2c/` 保存纯核心 CLI、库、按需核心 Skills、模板与当前迁移清单。0.14.x legacy 兼容引擎与旧迁移工具独立存放于仓库级 `legacy-compat/`，不随新装发行包下发。新工作不使用根 `docs/reference/archive/specs/`、`docs/reference/archive/change_packs/`、`docs/reference/archive/closure/` 或 `docs/reference/archive/adr/`。
 
 验证：
 
@@ -143,25 +143,25 @@ Status: Active
 - 写并行须有清楚的非重叠归属和单一交付负责人；局部通过不替代合并后的必要验证。
 - 项目自身必要方法与工程门禁继续有效，模型不能自行豁免；旧 legacy 的固定要求不因新核心改变。
 
-## RULE-GOV-015：0.14.x Legacy 兼容
+## RULE-GOV-015：0.14.x Legacy 独立归档与安全拦截
 
 Status: Active
 
 规则：
 
-打开的 0.14.x 工作继续使用 CPK v3、event v1、receipt v1/v2、context/status/evidence/verify/close、固定 review 与原子 close。其 defaults、verification profile、contract digest 和证据语义不得因新核心改变。
+自 0.20.0 起，0.14.x legacy 引擎（CPK v3、event v1、receipt v1/v2、context/status/evidence/verify/close、`defaults.yaml`、旧 prompts/skills/schemas/templates）及历史预 0.20 迁移文档已彻底迁出主发行包，保存在仓库级 `legacy-compat/` 归档与独立升级器 `legacy-compat/bin/p2t2c_legacy_upgrade.sh` 中。
 
-legacy 工具只在发现已有 CPK/run 或显式 legacy 命令时加载。新核心工作不得创建 legacy 制品。
+主发行包不包含任何 0.14.x legacy 执行器；新核心工作不得创建 legacy 制品。主升级器 `p2t2c_upgrade.sh` 在检测到目标项目仍含活动或未迁移的 0.13/0.14.x 工件（`.p2t2c/runs/*`、`docs/change_packs/CPK-*.md`、`docs/closure/CR-*.md`、`specs/*/spec.md|work.md`、`docs/adr/ADR-*.md`、`docs/submit_proposals/SP-*.md`）时必须零写入拦截，并指引使用 `legacy-compat/bin/p2t2c_legacy_upgrade.sh` 完成收口与文档归档后再升级。
 
 验证：
 
-- 0.13、0.14、0.14.1 frozen fixture 升级后能继续收口。
-- 未迁移项目的 config、Truth、CPK、run、event、receipt 和 sidecar 字节保持。
+- 主升级器对含活动 legacy 工件的 0.14.x 项目返回非零拦截且零写入。
+- `legacy-compat/bin/p2t2c_legacy_upgrade.sh` 可独立校验 legacy CPK/CR、执行 `docs-migrate` 往返并将已收口迁移项目安全升级至 0.20.0。
 
 停线条件：
 
-- 普通升级改写活动 legacy 工作。
-- core Archive 调用 legacy verify/close。
+- 主发行包重新混入 0.14.x legacy 执行器或未拦截含活动 legacy 工件的直接升级。
+- core Archive 调用任何 legacy 校验或收口流程。
 
 ## RULE-GOV-016：最小活动记录与兼容
 
@@ -180,7 +180,7 @@ SP 路径为 `docs/proposals/SP-YYYYMMDD-short-title.md`。standard 的 `docs/sp
 
 compact 的正文可用段落、清单或现有项目表格；除稳定 front matter 和 Completion 外不设固定章法。受控 Tasks 章节可选；使用时校验 checkbox 与延期引用，不将代码示例中的 checkbox 当任务。
 
-复杂度增加时，只把活动 compact 安全扩展为 v1 standard，保持同一 SP 路径与 ID、进度和仍有效验证。必要设计与执行状态迁入相应文档；新增未决语义仍为 pending。不反向压缩、不转换 legacy、不重开 completed。
+自 0.20.0 起不再提供 `p2t2c expand` 跨格式事务切换：因 compact v2 已同时支持 R1 与轻量 R2，若工作演进为需要独立架构/迁移设计的重大变更，可在原 compact SP 补充设计要点或通过 `p2t2c create --shape standard` 新建 standard SP。不反向压缩、不转换 legacy、不重开 completed。
 
 ## RULE-GOV-017：按需上下文与接续
 
@@ -220,18 +220,18 @@ archive --spec 的旧接口与 JSON 语义保持；archive --proposal 定位真�
 
 完成字段由模型维护，不要求用户填表。正常收口调用一次 Archive 即复用其文档检查，不依次追加结构、就绪、全仓校验或 `sot lint`；这些能力只在诊断、维护或明确项目要求时使用。结构 valid 不等于可归档；定向与全量在相同校验模式下使用相同规则。核心只检查显式声明和引用，不推断所有自然语言义务。归档不生成 receipt、sidecar 或 CR，不执行项目命令；写入前后校验、并发修改保护、中断恢复均必须有效。项目自身清理在核心成功后单独报告。
 
-## RULE-GOV-020：显式文档迁移
+## RULE-GOV-020：显式文档迁移（`legacy-compat/`）
 
 Status: Active
 
 规则：
 
-普通 upgrade 不移动项目拥有文档。布局迁移只通过：
+普通 upgrade 不移动项目拥有文档。历史 0.13/0.14.x 布局迁移工具已迁入仓库级 `legacy-compat/`，仅通过显式命令触发：
 
 ```text
-p2t2c docs-migrate --dry-run
-p2t2c docs-migrate --apply
-p2t2c docs-migrate --rollback <report>
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --dry-run
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --apply
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --rollback <report>
 ```
 
 迁移逐叶移动 SP、ADR、CPK、CR/evidence 与旧 specs；归档原文保持 byte-exact。ADR 必须先有人类提供 old ADR 到 SOT DEC anchor 的显式映射；迁移器不得自动解释决策。
@@ -272,17 +272,17 @@ SOT 保存当前有效、约束未来实现或验收的规则，按四层结构�
 
 Status: Active
 
-`create` 生成所选格式的机械外壳，省略形态参数时保持 standard 兼容行为；模型可为跟踪型 R1 或轻量 R2 显式传入 `--shape compact`，并可传入多个 `--truth-ref`。R2 初始 `pending`；人类决定落盘 SOT 并执行 `p2t2c sot sync` 后，可用 `p2t2c bind-truth` 事务性绑定单/多文件 SHA-256 并推进活动态。`expand` 接受模型准备的合法 standard 候选，不自行解释业务正文。结构校验只读；可选就绪诊断与 Archive 共用门禁，不形成额外必经步骤。未知声明版本明确报错。
+`create` 生成所选格式的机械外壳，省略形态参数时保持 standard 兼容行为；模型可为跟踪型 R1 或轻量 R2 显式传入 `--shape compact`，并可传入多个 `--truth-ref`。R2 初始 `pending`；人类决定落盘 SOT 并执行 `p2t2c sot sync` 后，可用 `p2t2c bind-truth` 事务性绑定单/多文件 SHA-256 并推进活动态。`p2t2c expand` 与 legacy 子命令已在 0.20.0 下线并返回明确的退场提示（exit 4）。结构校验只读；可选就绪诊断与 Archive 共用门禁，不形成额外必经步骤。未知声明版本明确报错。
 
-创建、绑定、扩展和 compact 归档使用目标身份、路径及前后内容绑定的事务，保留用户并发修改；扩展以原 SP 的最终切换为生效点。中断可恢复、重试不重复分配工作或覆盖已有文件。恢复、迁移和降级不能交错破坏共享布局。普通记录问题不扩大为无关工作的全仓前置检查。
+创建、绑定和 compact 归档使用目标身份、路径及前后内容绑定的事务，保留用户并发修改；既有历史 `expand` journal 仍保持只读兼容以支持升级。中断可恢复、重试不重复分配工作或覆盖已有文件。恢复、迁移和降级不能交错破坏共享布局。普通记录问题不扩大为无关工作的全仓前置检查。
 
 ## RULE-GOV-026：升级、降级与发布证据
 
 Status: Active
 
-compact v2 为正式稳定格式，适用于跟踪型 R1 与轻量 R2；简单单会话 R1 适用 R1-Direct 零文档路径。新安装默认初始化纯核心 `.p2t2c/project_config.yaml`（不复制旧版 `methodology` 配置），既有 legacy CPK/run 项目继续通过 `.p2t2c/defaults.yaml` 保持完整兼容。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。
+主发行包收敛至 30 个受管纯核心文件（`.p2t2c/bin/p2t2c` 单一零依赖 Perl CLI、`Documents.pm`、`SOT.pm`、4 个按需核心 Skills 与最小模板集）。compact v2 为正式稳定格式，适用于跟踪型 R1 与轻量 R2；简单单会话 R1 适用 R1-Direct 零文档路径。新安装默认初始化纯核心 `.p2t2c/project_config.yaml` 与 `docs/sot/manifest.yaml`。发行验证聚焦本次变更的功能、内容保护、兼容及声明支持的项目接入；已有有效证据可复用。
 
-普通升级不改项目拥有的配置、SOT、活动记录和 legacy 字节；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径，完整保留项目自身条目并支持字节级回滚。回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何目标不支持的记录（包括已完成 compact、compact R2 或多文件 `truth_refs`）均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次安装创建的状态，保留用户新增内容。
+0.15–0.19 纯核心项目升级至 0.20.0 时，不改项目拥有的配置、SOT、活动记录与已有冷归档，通过 `0.19.0-to-0.20.0.md` 事务性清理未改动的已退役受管文件并支持字节级回滚；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径。含活动 0.13/0.14.x legacy 工件的项目经 `legacy-compat/` 完成收口归档后再升级。回退到仍支持当前布局的运行时（如 standard v1 回到 0.15）不要求先撤销同布局迁移；未完成迁移仍必须先恢复。受支持的降级入口在替换运行时前检查目标支持的记录格式及未完成事务；任何目标不支持的记录（包括已完成 compact、compact R2 或多文件 `truth_refs`）均拒绝降级并列出路径，不自动转换。安装失败回滚仅恢复本次安装创建的状态，保留用户新增内容。
 
 ## DEC-GOV-013：方法技能不具有 Truth 权威
 
@@ -342,3 +342,13 @@ Date: 2026-11-28
 1. **代码 ↔ SOT 确定性映射**：在 `docs/sot/manifest.yaml` 支持可选 `applies_to`、`aliases` 与 `verify` 字段，提供 `p2t2c sot impacted`（支持路径、`--staged`、`--base`、`--with-clauses`）与 `p2t2c sot drift`（审视未同步 SOT 域并拦截变更代码中的悬空规范引用），消灭因猜词漏读 `INV-*` 与规范漂移。
 2. **检索与冷迁实用化**：升级 `p2t2c sot search` 支持 `aliases` 权重与中文 2-gram 模糊降级；提供 `p2t2c sot retire` 半自动化执行 `RULE-GOV-024` 无损冷迁闭环。
 3. **独立上下文核验与现代 Skills / Hooks**：新增 `sot-authoring`、`r2-decision`、`spec-verify`、`handoff` 四个按需核心 Skill，并在 `TOOL_INTEGRATION.md` 提供 Harness `PostToolUse`、Git Hook 与 CI 确定性接入模板；升级 SOT 模板与 6 场景行为评测观察表。
+
+## DEC-GOV-024：0.20 彻底拆分 Legacy 0.14.x、主发行包收敛至 30 文件并下线 `expand`
+
+Status: Active
+Date: 2026-11-28
+
+决定：彻底剥离历史包袱，将 P2T2C 收敛为面向大模型时代的精简纯净主发行包：
+1. **彻底拆分 Legacy 0.14.x 至 `legacy-compat/`**：将 34 个 0.14.x legacy 文件（约 4,400 行引擎、defaults、prompts、skills、schemas、templates）、`docs-migrate`、22 份预 0.20 历史迁移文档及旧归档记录迁出 `P2T2C_{EN,CN}/`，保存在仓库级 `legacy-compat/` 并提供独立 `legacy-compat/bin/p2t2c_legacy_upgrade.sh`（支持 `--check`、`--close`、`--migrate-docs`、`--upgrade-to`）；行为评测迁至仓库级 `evals/`。主升级器自动拦截仍含未收口/未迁移 legacy 工件的老项目，避免误覆写。
+2. **主发行包受管文件收敛至 30 个（112 → 30，-73%）**：将 `p2t2c` 统一为单一零依赖可执行 Perl CLI（覆盖 `create`、`bind-truth`、`archive`、`validate-docs`、`recover`、`compatibility`、`sot`、`check`、`runtime-guard`），`P2T2C::Documents` 自包含安全文件系统、事务引擎与纯核心完整性检查，保留 `check_p2t2c.sh` 轻量兼容入口。
+3. **正式下线 `p2t2c expand` 事务引擎**：`expand` 最初用于弥补 0.16 试用期 compact 不支持 R2 的限制；自 0.18 起 compact v2 已原生支持 R1 与轻量 R2（含多文件 `truth_refs` 与 `bind-truth`），无需再要求模型准备三文件目录做格式迁移事务。重大架构工作直接使用 `p2t2c create --shape standard`，调用 `expand` 返回明确退场提示（exit 4），历史 `expand` journal 保持只读兼容。

@@ -1,6 +1,6 @@
 # P2T2C Core Workflow
 
-P2T2C means Proposal-to-Truth-to-Code. Version 0.19 helps one person and AI deliver quickly and reliably: agree on the goal, locate impacted SOT deterministically, work continuously with clean-context checks on high-risk diffs, then deliver with minimal records. The model chooses methods, tools, and record shape without reconfirming clear decisions.
+P2T2C means Proposal-to-Truth-to-Code. Version 0.20 ships 30 release-managed pure-core files to help one person and AI deliver quickly and reliably: agree on the goal, locate impacted SOT deterministically, work continuously with clean-context checks on high-risk diffs, then deliver with minimal records. The model chooses methods, tools, and record shape without reconfirming clear decisions.
 
 ## Everyday Work
 
@@ -61,6 +61,10 @@ Add optional `applies_to` (code path globs; `["**"]` for global invariants), `al
 
 ## On Demand Maintenance and Upgrades
 
-Fresh installs seed a clean core-only `.p2t2c/project_config.yaml` without duplicating legacy `methodology` rules. Use `validate-docs --proposal`, `--ready`, `expand`, and `recover` on demand.
+Fresh installs ship 30 release-managed pure-core files and seed clean core-only `.p2t2c/project_config.yaml` and `docs/sot/manifest.yaml`. Run `p2t2c check` (or compat shim `bash .p2t2c/bin/check_p2t2c.sh`) for pure-core and SOT integrity checks, and use `validate-docs --proposal`, `--ready`, and `recover` on demand. `p2t2c expand` is retired in 0.20.0 (compact v2 natively handles tracked R1 and lightweight R2; use `p2t2c create --shape standard` for architectural work).
 
-Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes without moving project documents. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs it up and syncs only managed governance entries and cold-history roots with byte-exact rollback. Supported downgrade paths reject incompatible records (including completed compact, compact R2, and multi-file `truth_refs`) before replacing runtime files; open 0.14.x CPK/run work continues through the legacy engine.
+Clean 0.15–0.19 core projects upgrade directly to 0.20.0 while preserving project-owned configuration, SOT, active records, and cold archives; unmodified retired managed files are removed transactionally and `docs/sot/manifest.yaml` governance entries are synced with byte-exact rollback. Supported downgrade paths reject incompatible records (including completed compact, compact R2, and multi-file `truth_refs`) before replacing runtime files. Projects with active or unmigrated 0.13/0.14.x CPK/run/ADR artifacts are blocked safely by the main upgrader; close and archive them through repository-level `legacy-compat/` first.
+
+## License and Attribution
+
+P2T2C is MIT-licensed (Copyright (c) 2026 Caricent and jasonbaoly). The core action model and `design.md` / `tasks.md` split draw from MIT-licensed [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec) (Copyright (c) 2024 OpenSpec Contributors) with no OpenSpec runtime dependency.

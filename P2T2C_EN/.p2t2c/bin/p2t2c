@@ -1,98 +1,536 @@
-#!/usr/bin/env bash
-set -euo pipefail
+#!/usr/bin/env perl
+use strict;
+use warnings;
 
-script_dir="$(cd "$(dirname "$0")" && pwd)"
-context_engine="$script_dir/p2t2c_context.pl"
+use Encode qw(encode);
+use Errno qw(EINTR);
+use File::Basename qw(dirname basename);
+use File::Spec ();
+use Getopt::Long qw(GetOptionsFromArray Configure);
+use JSON::PP ();
+use POSIX ();
 
-usage() {
-  cat <<'EOF'
+my $bin = dirname(File::Spec->rel2abs($0));
+unshift @INC, File::Spec->catdir(dirname($bin), 'lib');
+
+my $JSON = JSON::PP->new->canonical(1)->utf8(1);
+my $command = shift(@ARGV) // '';
+
+if ($command eq '' || $command eq '-h' || $command eq '--help' || $command eq 'help') {
+    usage(0);
+}
+
+# Retired commands: return explicit, actionable exit-4 guidance
+if ($command eq 'expand') {
+    emit_retired(
+        'expand',
+        "ERROR: p2t2c expand was retired in P2T2C 0.20.0: compact v2 now supports both tracked R1 and lightweight R2 (including multi-file truth_refs and bind-truth). For architectural work needing design.md/tasks.md, create a standard SP with 'p2t2c create --shape standard'.",
+        @ARGV,
+    );
+}
+if ($command eq 'docs-migrate') {
+    emit_retired(
+        'docs-migrate',
+        'ERROR: p2t2c docs-migrate moved to legacy-compat/ in P2T2C 0.20.0. Run legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --dry-run|--apply|--rollback <report>.',
+        @ARGV,
+    );
+}
+if ($command =~ /\A(?:context|status|evidence|verify)\z/) {
+    emit_retired(
+        $command,
+        "ERROR: legacy 0.14.x command '$command' moved to legacy-compat/ in P2T2C 0.20.0. See legacy-compat/README.md and legacy-compat/bin/p2t2c_legacy_upgrade.sh.",
+        @ARGV,
+    );
+}
+
+if ($command eq 'sot') {
+    exit run_sot(@ARGV);
+}
+if ($command eq 'check') {
+    exit run_check(@ARGV);
+}
+if ($command eq 'runtime-guard') {
+    exit run_runtime_guard(@ARGV);
+}
+if ($command =~ /\A(?:create|bind-truth|archive|validate-docs|recover|compatibility)\z/) {
+    exit run_documents($command, @ARGV);
+}
+
+usage(2);
+
+sub emit_retired {
+    my ($action, $msg, @rest) = @_;
+    my $want_json = grep { $_ eq '--json' } @rest;
+    if ($want_json) {
+        print $JSON->encode({
+            schema_version => 1,
+            action         => $action,
+            state          => 'blocked',
+            error          => $msg,
+        }), "\n";
+    } else {
+        print STDERR "$msg\n";
+    }
+    exit 4;
+}
+
+# ---------------------------------------------------------------------------
+# Document commands: create / bind-truth / archive / validate-docs / recover / compatibility
+# ---------------------------------------------------------------------------
+
+sub run_documents {
+    my ($cmd, @argv) = @_;
+    require P2T2C::Documents;
+    my %args;
+    Configure(qw(no_auto_abbrev no_ignore_case));
+    GetOptionsFromArray(
+        \@argv, \%args,
+        'id=s', 'proposal=s', 'spec=s', 'shape=s', 'risk=s',
+        'truth-ref=s@', 'decision-ref=s', 'record-digest=s', 'runtime=s',
+        'ready', 'json', 'help|h',
+    ) or usage(2);
+    usage(0) if $args{help};
+    usage(2) if @argv;
+
+    my %internal = (
+        create          => 'action_create',
+        'bind-truth'    => 'action_bind_truth',
+        archive         => 'action_archive',
+        'validate-docs' => 'action_validate',
+        recover         => 'action_recover',
+        compatibility   => 'compatibility',
+    );
+    my %allowed = (
+        create          => [qw(id spec shape risk truth-ref)],
+        'bind-truth'    => [qw(proposal decision-ref truth-ref)],
+        archive         => [qw(proposal spec record-digest)],
+        'validate-docs' => [qw(proposal ready)],
+        recover         => [qw(proposal)],
+        compatibility   => [qw(runtime)],
+    );
+    my %ok = map { $_ => 1 } (@{ $allowed{$cmd} }, 'json');
+    usage(2) if grep { !$ok{$_} } keys %args;
+
+    if (exists $args{'truth-ref'}) {
+        my $refs = delete $args{'truth-ref'};
+        $args{truth_refs} = $refs;
+        $args{truth_ref}  = $refs->[0] if @$refs;
+    }
+    $args{decision_ref}  = delete $args{'decision-ref'}  if exists $args{'decision-ref'};
+    $args{record_digest} = delete $args{'record-digest'} if exists $args{'record-digest'};
+
+    my ($out, $status);
+    my $success = eval {
+        if ($cmd eq 'compatibility') {
+            P2T2C::Documents::assert_runtime_compatible($args{runtime});
+            $out = { schema_version => 1, action => 'compatibility', state => 'compatible' };
+        } else {
+            my $fn = $internal{$cmd};
+            no strict 'refs';
+            $out = &{"P2T2C::Documents::$fn"}(%args);
+        }
+        1;
+    };
+    if ($success) {
+        $status = 0;
+    } else {
+        my $error = $@ || 'unknown document failure';
+        $error =~ s/[\r\n]+\z//;
+        my $pub_action = $cmd eq 'validate-docs' ? 'validate' : $cmd;
+        $out = {
+            schema_version => 1,
+            action         => $pub_action,
+            state          => 'blocked',
+            error          => substr($error, 0, 4096),
+        };
+        $status = 4;
+    }
+    print $JSON->encode($out), "\n";
+    return $status;
+}
+
+# ---------------------------------------------------------------------------
+# Pure Core + SOT integrity check: p2t2c check
+# ---------------------------------------------------------------------------
+
+sub run_check {
+    my (@argv) = @_;
+    require P2T2C::Documents;
+    my ($no_cache, $preclose, $help) = (0, '', 0);
+    Configure(qw(no_auto_abbrev no_ignore_case));
+    GetOptionsFromArray(
+        \@argv,
+        'no-cache'          => \$no_cache,
+        'pre-close-work-id=s' => \$preclose,
+        'help|h'            => \$help,
+    ) or do {
+        print STDERR "ERROR: usage: p2t2c check [--no-cache]\n";
+        return 2;
+    };
+    if ($help) {
+        print "Usage: p2t2c check [--no-cache]\n";
+        return 0;
+    }
+    if (@argv || ($preclose ne '' && $preclose !~ /\A[A-Za-z0-9][A-Za-z0-9._-]*\z/)) {
+        print STDERR "ERROR: usage: p2t2c check [--no-cache]\n";
+        return 2;
+    }
+    my ($errors, $warnings) = P2T2C::Documents::check_project(root => '.');
+    print STDERR "WARNING: $_\n" for @$warnings;
+    print STDERR "ERROR: $_\n"   for @$errors;
+    my $status = @$errors ? 1 : 0;
+    print $status == 0 ? "P2T2C checks passed.\n" : "P2T2C checks failed.\n";
+    return $status;
+}
+
+# ---------------------------------------------------------------------------
+# Runtime lock & rollback guard: p2t2c runtime-guard
+# ---------------------------------------------------------------------------
+
+sub run_runtime_guard {
+    my (@argv) = @_;
+    require P2T2C::Documents;
+    my $mode = '';
+    if (@argv && ($argv[0] eq '--check' || $argv[0] eq '--rollback-ready')) {
+        $mode = shift @argv;
+    }
+    my $target = shift(@argv) // die "ERROR: runtime guard requires a target\n";
+    chdir $target or die "ERROR: cannot enter guarded target\n";
+    P2T2C::Documents::fs_check_root();
+
+    if ($mode eq '--check') {
+        my $owner = shift(@argv) // '';
+        my $record = P2T2C::Documents::read_safe('.p2t2c/.documents-lock/owner', 'upgrade lock');
+        $record =~ s/\s+\z//;
+        die "ERROR: invalid inherited document lock\n"
+            if @argv || $owner !~ /\A[1-9][0-9]*\z/ || $owner ne $record || !kill(0, $owner);
+        return 0;
+    }
+    if ($mode eq '--rollback-ready') {
+        my $runtime = shift(@argv) // die "ERROR: rollback-ready guard requires runtime path\n";
+        die "ERROR: unexpected extra arguments to rollback-ready guard\n" if @argv;
+        my $cap = P2T2C::Documents::runtime_capabilities($runtime);
+        P2T2C::Documents::template_rollback_ready($cap->{standard}, 1);
+        return 0;
+    }
+
+    my $runtime = shift(@argv) // die "ERROR: runtime guard requires runtime capabilities\n";
+    my $script  = shift(@argv) // die "ERROR: runtime guard requires a managed script\n";
+    die "ERROR: unexpected guarded script\n" if basename($script) !~ /\Ap2t2c_(?:install|upgrade)\.sh\z/ || !-f $script || -l $script;
+    P2T2C::Documents::fs_ensure_dir('.p2t2c');
+    my $lock = P2T2C::Documents::acquire_lock();
+    my ($status, $error);
+    my $ok = eval {
+        P2T2C::Documents::assert_no_pending_migration();
+        P2T2C::Documents::assert_runtime_compatible($runtime);
+        local $ENV{P2T2C_RUNTIME_LOCK_OWNER} = "$$";
+        my ($child, $signal);
+        local $SIG{INT}  = sub { $signal = 2;  kill 'INT',  $child if defined($child) && $child > 0 };
+        local $SIG{TERM} = sub { $signal = 15; kill 'TERM', $child if defined($child) && $child > 0 };
+        $child = fork();
+        die "ERROR: cannot start managed runtime operation\n" if !defined $child;
+        if (!$child) {
+            $SIG{INT}  = 'DEFAULT';
+            $SIG{TERM} = 'DEFAULT';
+            exec('bash', $script, @argv) or POSIX::_exit(127);
+        }
+        kill $signal, $child if $signal;
+        my $wait;
+        do { $wait = waitpid($child, 0) } while $wait == -1 && $! == EINTR;
+        die "ERROR: cannot wait for managed runtime operation\n" if $wait != $child;
+        my $result = $?;
+        $status = $result & 127 ? 128 + ($result & 127) : $result >> 8;
+        $status = 128 + $signal if $signal;
+        1;
+    };
+    $error = $@ if !$ok;
+    my $released = eval { P2T2C::Documents::release_lock($lock); 1 };
+    $error .= $@ if !$released;
+    die $error if !$ok || !$released;
+    return $status;
+}
+
+# ---------------------------------------------------------------------------
+# SOT tooling: p2t2c sot <subcommand>
+# ---------------------------------------------------------------------------
+
+sub run_sot {
+    my (@argv) = @_;
+    require P2T2C::SOT;
+    my $sub = shift(@argv) // '';
+    sot_usage(0) if $sub eq '-h' || $sub eq '--help' || $sub eq 'help' || $sub eq '';
+
+    my %opts;
+    Configure(qw(no_auto_abbrev no_ignore_case permute));
+    GetOptionsFromArray(
+        \@argv, \%opts,
+        'limit=i', 'compact', 'no-inv', 'with-deps:i', 'with-clauses', 'max-chars=i',
+        'staged', 'base=s', 'to=s', 'replaced-by=s', 'dry-run', 'apply',
+        'check', 'index', 'out=s', 'profile=s', 'json', 'help|h',
+    ) or sot_usage(2);
+    sot_usage(0) if $opts{help};
+
+    my %allowed = (
+        search             => [qw(limit json)],
+        outline            => [qw(json)],
+        read               => [qw(compact no-inv with-deps max-chars json)],
+        impacted           => [qw(staged base with-clauses max-chars json)],
+        drift              => [qw(staged base json)],
+        retire             => [qw(to replaced-by dry-run apply json)],
+        sync               => [qw(check index out json)],
+        'refresh-manifest' => [qw(check json)],
+        index              => [qw(out check json)],
+        lint               => [qw(profile json)],
+    );
+    sot_usage(2) if !exists $allowed{$sub};
+    my %ok = map { $_ => 1 } @{ $allowed{$sub} };
+    sot_usage(2) if grep { !$ok{$_} } keys %opts;
+
+    my $root = '.';
+    my ($res, $exit_code) = (undef, 0);
+    my $ran = eval {
+        if ($sub eq 'search') {
+            sot_usage(2) if !@argv;
+            $res = P2T2C::SOT::search_sot($root, join(' ', @argv), limit => $opts{limit} // 30);
+        } elsif ($sub eq 'outline') {
+            sot_usage(2) if @argv != 1;
+            $res = P2T2C::SOT::outline_file($root, $argv[0]);
+        } elsif ($sub eq 'read') {
+            sot_usage(2) if !@argv;
+            my $with_deps = exists $opts{'with-deps'} ? ($opts{'with-deps'} == 0 ? 1 : $opts{'with-deps'}) : 0;
+            $res = P2T2C::SOT::read_clauses(
+                $root, \@argv,
+                compact   => $opts{compact},
+                no_inv    => $opts{'no-inv'},
+                with_deps => $with_deps,
+                defined($opts{'max-chars'}) ? (max_chars => $opts{'max-chars'}) : (),
+            );
+        } elsif ($sub eq 'impacted') {
+            sot_usage(2) if $opts{staged} && defined $opts{base};
+            $res = P2T2C::SOT::impacted_sot(
+                $root, \@argv,
+                staged       => $opts{staged},
+                base         => $opts{base},
+                with_clauses => $opts{'with-clauses'},
+                defined($opts{'max-chars'}) ? (max_chars => $opts{'max-chars'}) : (),
+            );
+        } elsif ($sub eq 'drift') {
+            sot_usage(2) if $opts{staged} && defined $opts{base};
+            $res = P2T2C::SOT::drift_sot($root, \@argv, staged => $opts{staged}, base => $opts{base});
+            $exit_code = 1 if $res->{state} eq 'failed';
+        } elsif ($sub eq 'retire') {
+            sot_usage(2) if @argv != 1 || ($opts{'dry-run'} && $opts{apply});
+            $res = P2T2C::SOT::retire_clause(
+                $root, $argv[0],
+                to          => $opts{to},
+                replaced_by => $opts{'replaced-by'},
+                apply       => $opts{apply} ? 1 : 0,
+            );
+            $exit_code = 1 if $res->{state} eq 'blocked_by_references';
+        } elsif ($sub eq 'sync') {
+            sot_usage(2) if @argv;
+            $res = P2T2C::SOT::sync_sot($root, check => $opts{check}, index => $opts{index}, out => $opts{out});
+            $exit_code = 1 if $res->{state} eq 'stale' || $res->{state} eq 'failed';
+        } elsif ($sub eq 'refresh-manifest') {
+            sot_usage(2) if @argv;
+            $res = P2T2C::SOT::refresh_manifest($root, check => $opts{check});
+            $exit_code = 1 if $res->{state} eq 'stale';
+        } elsif ($sub eq 'index') {
+            sot_usage(2) if @argv;
+            $res = P2T2C::SOT::build_or_check_index($root, out => $opts{out}, check => $opts{check});
+            $exit_code = 1 if $res->{state} eq 'stale';
+        } elsif ($sub eq 'lint') {
+            sot_usage(2) if @argv;
+            $res = P2T2C::SOT::lint_sot($root, profile => $opts{profile});
+            $exit_code = 1 if $res->{state} eq 'failed';
+        }
+        1;
+    };
+
+    if (!$ran) {
+        my $err = $@ || 'unknown sot failure';
+        $err =~ s/[\r\n]+\z//;
+        if ($opts{json}) {
+            print $JSON->encode({ schema_version => 1, action => $sub, state => 'error', error => substr($err, 0, 4096) }), "\n";
+        } else {
+            print STDERR encode('UTF-8', "$err\n");
+        }
+        return 4;
+    }
+
+    if ($opts{json}) {
+        print $JSON->encode($res), "\n";
+        return $exit_code;
+    }
+
+    print encode('UTF-8', format_sot_human($sub, $res));
+    return $exit_code;
+}
+
+sub format_sot_human {
+    my ($action, $data) = @_;
+    if ($action eq 'search') {
+        my $matches = $data->{matches};
+        return "No matches for: $data->{query}\n" if !@$matches;
+        my $mode = ($data->{match_mode} // 'exact') eq 'fuzzy' ? ' [fuzzy]' : '';
+        my @lines = (sprintf('Matches for "%s"%s (showing %d of %d; use `p2t2c sot read ID --compact`):',
+            $data->{query}, $mode, scalar(@$matches), $data->{total_matches}));
+        for my $m (@$matches) {
+            push @lines, sprintf('- [%s] %s  (%s:%d, %dc)', $m->{id}, $m->{title}, $m->{path}, $m->{line}, $m->{chars});
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'outline') {
+        my @lines = (sprintf('Outline: %s (%d chars, ~%d tok, %d units)',
+            $data->{path}, $data->{chars}, $data->{est_tokens}, scalar(@{ $data->{units} })));
+        for my $u (@{ $data->{units} }) {
+            push @lines, sprintf('  L%-4d (%5dc)  %s', $u->{line}, $u->{chars}, $u->{title});
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'read') {
+        my @out;
+        for my $c (@{ $data->{clauses} }) {
+            push @out, sprintf("Source: %s:%d\n\n%s\n", $c->{path}, $c->{line}, $c->{text});
+        }
+        if (@{ $data->{rule_dependencies} }) {
+            push @out, 'Core rule/invariant dependencies (read as affected):';
+            for my $d (@{ $data->{rule_dependencies} }) {
+                push @out, sprintf('- %s (%dc): %s:%d', $d->{id}, $d->{chars}, $d->{path}, $d->{line});
+            }
+        }
+        if (@{ $data->{truncated_dependencies} || [] }) {
+            push @out, 'Dependencies skipped due to --max-chars budget:';
+            for my $d (@{ $data->{truncated_dependencies} }) {
+                push @out, sprintf('- %s (%dc): %s:%d', $d->{id}, $d->{chars}, $d->{path}, $d->{line});
+            }
+        }
+        if (@{ $data->{decision_dependencies} }) {
+            push @out, 'Decision references (DEC, read on demand):';
+            for my $d (@{ $data->{decision_dependencies} }) {
+                push @out, sprintf('- %s (%dc): %s:%d', $d->{id}, $d->{chars}, $d->{path}, $d->{line});
+            }
+        }
+        if (@{ $data->{unresolved_references} }) {
+            push @out, 'Unresolved references (verify before continuing):';
+            push @out, "- $_" for @{ $data->{unresolved_references} };
+        }
+        return join("\n", @out) . "\n";
+    }
+    if ($action eq 'impacted') {
+        my @lines = (sprintf('Impacted SOT (%s, %d paths, %d matched docs):',
+            $data->{source}, scalar(@{ $data->{input_paths} }), scalar(@{ $data->{matched_documents} })));
+        for my $d (@{ $data->{matched_documents} }) {
+            push @lines, sprintf('- [%s] %s (%dc; %d INV, %d RULE)',
+                $d->{scope}, $d->{path}, $d->{chars}, scalar(@{ $d->{invariant_ids} }), scalar(@{ $d->{rule_ids} }));
+        }
+        if (@{ $data->{verify_commands} }) {
+            push @lines, 'Suggested verify commands:';
+            push @lines, "- $_" for @{ $data->{verify_commands} };
+        }
+        if (@{ $data->{unmapped_paths} }) {
+            push @lines, sprintf('Unmapped paths (%d): %s',
+                scalar(@{ $data->{unmapped_paths} }), join(', ', @{ $data->{unmapped_paths} }));
+        }
+        if ($data->{clauses}) {
+            push @lines, '';
+            for my $c (@{ $data->{clauses} }) {
+                push @lines, sprintf("Source: %s:%d\n\n%s\n", $c->{path}, $c->{line}, $c->{text});
+            }
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'drift') {
+        my @lines = (sprintf('SOT drift %s (%s, %d code files, %d SOT files):',
+            $data->{state}, $data->{source}, scalar(@{ $data->{changed_code_files} }), scalar(@{ $data->{changed_sot_files} })));
+        for my $r (@{ $data->{review_domains} }) {
+            push @lines, sprintf('- REVIEW: %s (code changed in %s without SOT update)',
+                $r->{sot_path}, join(', ', @{ $r->{matched_paths} }));
+        }
+        for my $d (@{ $data->{dangling_code_references} }) {
+            push @lines, sprintf('- ERROR: dangling SOT ref %s at %s:%d', $d->{id}, $d->{path}, $d->{line});
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'retire') {
+        my @lines = (sprintf('SOT retire %s -> %s (%s):', $data->{id}, $data->{target_history}, $data->{state}));
+        for my $r (@{ $data->{active_references} }) {
+            push @lines, sprintf('- BLOCKING REF: %s:%d  %s', $r->{path}, $r->{line}, $r->{snippet});
+        }
+        if ($data->{sync}) {
+            push @lines, sprintf('Sync: %s (errors=%d)', $data->{sync}{state}, scalar(@{ $data->{sync}{errors} }));
+        }
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'sync') {
+        my @lines;
+        my $m = $data->{manifest};
+        push @lines, sprintf('Manifest: %s (added=%d, updated=%d, removed=%d)',
+            $m->{state}, scalar(@{ $m->{added} }), scalar(@{ $m->{updated} }), scalar(@{ $m->{removed} }));
+        if ($data->{index}) {
+            my $ix = $data->{index};
+            push @lines, sprintf('Index: %s (%s, %d chars, ~%d tok)', $ix->{state}, $ix->{path}, $ix->{chars}, $ix->{est_tokens});
+        }
+        push @lines, "WARNING: $_" for @{ $data->{warnings} };
+        push @lines, "ERROR: $_"   for @{ $data->{errors} };
+        push @lines, sprintf('SOT sync %s (errors=%d, warnings=%d).',
+            $data->{state}, scalar(@{ $data->{errors} }), scalar(@{ $data->{warnings} }));
+        return join("\n", @lines) . "\n";
+    }
+    if ($action eq 'refresh-manifest') {
+        return sprintf("SOT manifest %s (added=%d, updated=%d, removed=%d).\n",
+            $data->{state}, scalar(@{ $data->{added} }), scalar(@{ $data->{updated} }), scalar(@{ $data->{removed} }));
+    }
+    if ($action eq 'index') {
+        return sprintf("SOT index %s: %s (%d chars, ~%d tok).\n",
+            $data->{state}, $data->{path}, $data->{chars}, $data->{est_tokens});
+    }
+    if ($action eq 'lint') {
+        my @lines;
+        push @lines, "WARNING: $_" for @{ $data->{warnings} };
+        push @lines, "ERROR: $_"   for @{ $data->{errors} };
+        push @lines, sprintf('SOT lint %s (profile=%s, errors=%d, warnings=%d).',
+            $data->{state}, $data->{profile}, scalar(@{ $data->{errors} }), scalar(@{ $data->{warnings} }));
+        return join("\n", @lines) . "\n";
+    }
+    return '';
+}
+
+sub usage {
+    my ($code) = @_;
+    print STDERR <<'HELP';
 Usage:
   p2t2c create --id SP-YYYYMMDD-name [--shape standard|compact] [--risk R1|R2]
     [--spec NNN-name] [--truth-ref docs/sot/...md ...] [--json]
   p2t2c bind-truth --proposal SP-YYYYMMDD-name --decision-ref REF
     [--truth-ref docs/sot/...md ...] [--json]
-  p2t2c expand --proposal SP-YYYYMMDD-name --prepared DIR [--source-digest SHA256] [--json]
   p2t2c archive --proposal SP-YYYYMMDD-name [--record-digest SHA256] [--json]
   p2t2c archive --spec NNN-name [--record-digest SHA256] [--json]
   p2t2c validate-docs [--proposal SP-YYYYMMDD-name] [--ready] [--json]
   p2t2c recover --proposal SP-YYYYMMDD-name [--json]
+  p2t2c compatibility --runtime RELEASE_ROOT [--json]
+  p2t2c check [--no-cache]
   p2t2c sot <search|outline|read|impacted|drift|retire|sync|refresh-manifest|index|lint> [options]
-  p2t2c docs-migrate --dry-run|--apply|--rollback REPORT [migration options]
 
-Legacy 0.14.x work only:
-  p2t2c context --phase admit-route|execute|verify-close [--work-id ID]
-    [--intent TEXT | --intent-file PATH|-] [--json]
-  p2t2c status --work-id ID [--json]
-  p2t2c evidence summary --work-id ID [--json]
-  p2t2c verify --work-id ID --profile PROFILE [verification options]
-EOF
+Legacy 0.13 / 0.14.x tools and docs-migrate live in legacy-compat/ at the P2T2C repository root.
+HELP
+    exit $code;
 }
 
-command_name="${1:-}"
-case "$command_name" in
-  create|bind-truth|expand|archive|validate-docs|recover|compatibility)
-    documents_runner="$script_dir/p2t2c_documents.pl"
-    [[ -f "$documents_runner" && ! -L "$documents_runner" ]] || {
-      echo "ERROR: document workflow engine is not installed" >&2
-      exit 2
-    }
-    shift
-    documents_command="$command_name"
-    [[ "$command_name" == "validate-docs" ]] && documents_command="validate"
-    [[ "$command_name" == "bind-truth" ]] && documents_command="bind_truth"
-    exec perl "$documents_runner" "$documents_command" "$@"
-    ;;
-  sot)
-    sot_runner="$script_dir/p2t2c_sot.pl"
-    [[ -f "$sot_runner" && ! -L "$sot_runner" ]] || {
-      echo "ERROR: SOT tooling is not installed" >&2
-      exit 2
-    }
-    shift
-    exec perl "$sot_runner" "$@"
-    ;;
-  docs-migrate)
-    migration_runner="$script_dir/p2t2c_docs_migrate.pl"
-    [[ -f "$migration_runner" && ! -L "$migration_runner" ]] || {
-      echo "ERROR: document migration engine is not installed" >&2
-      exit 2
-    }
-    shift
-    exec perl "$migration_runner" "$@"
-    ;;
-  context|status)
-    [[ -f "$context_engine" && ! -L "$context_engine" ]] || {
-      echo "ERROR: missing or unsafe legacy context engine" >&2
-      exit 2
-    }
-    if [[ "${2:-}" == "-h" || "${2:-}" == "--help" ]]; then usage; exit 0; fi
-    shift
-    exec perl "$context_engine" "$command_name" "$@"
-    ;;
-  evidence)
-    [[ -f "$context_engine" && ! -L "$context_engine" ]] || {
-      echo "ERROR: missing or unsafe legacy context engine" >&2
-      exit 2
-    }
-    [[ "${2:-}" == "summary" ]] || { usage >&2; exit 2; }
-    if [[ "${3:-}" == "-h" || "${3:-}" == "--help" ]]; then usage; exit 0; fi
-    shift 2
-    exec perl "$context_engine" evidence-summary "$@"
-    ;;
-  verify)
-    shift
-    verify_runner="$script_dir/p2t2c_verify.pl"
-    [[ -f "$verify_runner" && ! -L "$verify_runner" ]] || {
-      echo "ERROR: batch verification is not installed" >&2
-      exit 2
-    }
-    exec perl "$verify_runner" "$@"
-    ;;
-  -h|--help|help|'')
-    usage
-    ;;
-  *)
-    usage >&2
-    exit 2
-    ;;
-esac
+sub sot_usage {
+    my ($code) = @_;
+    print STDERR <<'HELP';
+Usage:
+  p2t2c sot search <query...> [--limit N] [--json]
+  p2t2c sot outline <docs/sot/...md> [--json]
+  p2t2c sot read <ID...> [--compact] [--no-inv] [--with-deps [1|2]] [--max-chars N] [--json]
+  p2t2c sot impacted [<paths...>] [--staged] [--base REF] [--with-clauses] [--max-chars N] [--json]
+  p2t2c sot drift [<paths...>] [--staged] [--base REF] [--json]
+  p2t2c sot retire <ID> --to <docs/sot/_history/...md> [--replaced-by ID] [--dry-run|--apply] [--json]
+  p2t2c sot sync [--check] [--index] [--out PATH] [--json]
+  p2t2c sot refresh-manifest [--check] [--json]
+  p2t2c sot index [--out PATH] [--check] [--json]
+  p2t2c sot lint [--profile off|advisory|strict] [--json]
+HELP
+    exit $code;
+}

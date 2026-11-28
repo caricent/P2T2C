@@ -334,46 +334,45 @@ class ContractTests(Fixture):
         self.run_cli('archive', '--proposal', active, code=4)
         self.assertTrue(self.run_cli('archive', '--proposal', identity)['idempotent'])
 
-    def test_expansion_preserves_identity_progress_and_valid_results(self):
+    def test_retired_commands_fail_closed_with_actionable_notice(self):
         identity, path = self.compact(ready=True)
-        path.write_text(path.read_text().replace('Known blockers: none', 'Known blockers: present') +
-                        '\n## Tasks\n\n- [x] Completed step\n- [ ] Pending step\n')
-        prepared, source_hash = self.prepare(identity, path)
-        out = self.run_cli('expand', '--proposal', identity, '--prepared', prepared)
-        self.assertEqual(out['shape'], 'standard')
-        self.assertEqual(out['proposal'], str(path.relative_to(self.root)))
-        self.assertIn('schema_version: 1', path.read_text())
-        tasks = (self.root / out['tasks']).read_text()
-        self.assertIn('- [x] Completed step', tasks)
-        self.assertIn('- [ ] Pending step', tasks)
-        self.assertIn('Tests: not_run', tasks)
         before = self.snapshot()
-        self.assertTrue(self.run_cli('expand', '--proposal', identity, '--prepared', prepared)['idempotent'])
+        out = self.run_cli('expand', '--proposal', identity, code=4)
+        self.assertEqual(out['state'], 'blocked')
+        self.assertIn('retired in P2T2C 0.20.0', out['error'])
+        for cmd in ['docs-migrate', 'context', 'status', 'evidence', 'verify']:
+            res = self.run_cli(cmd, code=4)
+            self.assertEqual(res['state'], 'blocked')
+            self.assertIn('legacy-compat', res['error'])
         self.assertEqual(before, self.snapshot())
-        self.run_cli('archive', '--proposal', identity, code=4)
+
+    def test_historical_committed_expand_journal_remains_readable(self):
+        out = self.standard_ready('SP-20261109-hist-expand')
+        op_id = '0000000067000000-1234-0000abcd'
+        jdir = self.root / '.p2t2c/documents/SP-20261109-hist-expand' / op_id
+        jdir.mkdir(parents=True)
+        design_p = self.root / out['design']
+        tasks_p = self.root / out['tasks']
+        prop_p = self.root / out['proposal']
+        journal = {
+            'schema_version': 1,
+            'operation_id': op_id,
+            'proposal_id': 'SP-20261109-hist-expand',
+            'action': 'expand',
+            'specs_ref': 'docs/specs/' + out['spec'],
+            'status': 'committed',
+            'cleanup_done': True,
+            'entries': [
+                {'path': out['design'], 'after_digest': digest(design_p), 'mode': '0644'},
+                {'path': out['tasks'], 'after_digest': digest(tasks_p), 'mode': '0644'},
+                {'path': out['proposal'], 'before_digest': 'a' * 64, 'after_digest': digest(prop_p),
+                 'mode': '0644', 'parent_identity': [1, 1], 'before_identity': [1, 2]},
+            ],
+        }
+        (jdir / 'journal.json').write_text(json.dumps(journal) + '\n')
         self.run_cli('validate-docs')
-
-    def test_expansion_rejects_stale_candidates_and_progress_loss(self):
-        identity, path = self.compact(ready=True)
-        path.write_text(path.read_text() + '\n## Tasks\n\n- [x] Existing completed work\n')
-        prepared, source_hash = self.prepare(identity, path)
-        self.run_cli('expand', '--proposal', identity, '--prepared', prepared, '--source-digest', '0' * 64, code=4)
-        task = self.root / prepared / 'tasks.md'
-        original = task.read_text()
-        task.write_text(original.replace('Existing completed work', 'Different work'))
-        self.run_cli('expand', '--proposal', identity, '--prepared', prepared, code=4)
-        self.assertEqual(digest(path), source_hash)
-        self.assertFalse((self.root / 'docs/specs/101-expanded').exists())
-        task.write_text(original)
-        self.run_cli('expand', '--proposal', identity, '--prepared', prepared)
-
-    def test_expansion_can_enter_pending_r2(self):
-        identity, path = self.compact(ready=True)
-        prepared, _ = self.prepare(identity, path, risk='R2')
-        out = self.run_cli('expand', '--proposal', identity, '--prepared', prepared)
-        self.assertIn('decision: pending', path.read_text())
-        self.assertIn('risk: R2', path.read_text())
-        self.run_cli('archive', '--spec', out['spec'], code=4)
+        rec = self.run_cli('recover', '--proposal', 'SP-20261109-hist-expand')
+        self.assertEqual(rec['state'], 'not_applicable')
 
 
 class SecurityTests(Fixture):
@@ -501,20 +500,6 @@ class TransactionTests(Fixture):
                 self.assertEqual('docs/specs/' + out['spec'], reserved)
         self.run_cli('validate-docs')
 
-    def test_expansion_recovers_and_keeps_source_and_id(self):
-        for i, stage in enumerate(['prepared', 'after_directory', 'after_write_1', 'after_write_2', 'after_detach_3', 'after_write_3', 'before_commit', 'after_commit']):
-            with self.subTest(stage=stage):
-                identity, path = self.compact('expand-' + str(i), ready=True)
-                before = path.read_bytes()
-                prepared, _ = self.prepare(identity, path, spec=str(201 + i) + '-expanded')
-                self.interrupt(['expand', '--proposal', identity, '--prepared', prepared], stage)
-                self.run_cli('recover', '--proposal', identity)
-                if stage != 'after_commit':
-                    self.assertEqual(path.read_bytes(), before)
-                self.run_cli('expand', '--proposal', identity, '--prepared', prepared)
-                self.assertIn('schema_version: 1', path.read_text())
-        self.run_cli('validate-docs')
-
     def test_failure_rolls_back_without_claiming_completion(self):
         identity, path = self.compact(ready=True)
         before = path.read_bytes()
@@ -566,7 +551,12 @@ class TransactionTests(Fixture):
         identity, path = self.compact(ready=True)
         self.interrupt(['archive', '--proposal', identity], 'prepared')
         before = self.snapshot()
-        self.run_cli('docs-migrate', '--dry-run', code=4)
+        legacy_cli = Path(__file__).resolve().parent.parent / 'legacy-compat/bin/p2t2c_legacy_upgrade.sh'
+        proc = subprocess.run(
+            ['bash', str(legacy_cli), '--migrate-docs', '--target', str(self.root), '--dry-run', '--json'],
+            cwd=self.root, text=True, capture_output=True, timeout=30,
+        )
+        self.assertEqual(proc.returncode, 4, (proc.stdout, proc.stderr))
         self.assertEqual(before, self.snapshot())
 
 

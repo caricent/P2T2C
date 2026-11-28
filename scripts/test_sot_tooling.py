@@ -91,6 +91,7 @@ class SotToolingTests(unittest.TestCase):
         (hist_dir / 'OLD_HISTORY.md').write_text(
             '# Retired Product History\n\n'
             '## RULE-PROD-103B-001: Retired Duplicate ID Allowed In Cold History\n\n'
+            'COLD_HISTORY_ONLY_SENTINEL\n\n'
             'Status: Superseded\n\n'
             '## DEC-OLD-001: Retired Old Choice\n\n'
             'Status: Superseded\n',
@@ -117,7 +118,7 @@ class SotToolingTests(unittest.TestCase):
         self.assertEqual(s_res['matches'][0]['id'], 'RULE-ARCH-118-001')
         s_res_resource = self.run_sot('search', 'RESOURCE_PAYLOAD_TOKEN')
         self.assertEqual(s_res_resource['total_matches'], 0)
-        s_res_hist = self.run_sot('search', 'Retired Duplicate')
+        s_res_hist = self.run_sot('search', 'COLD_HISTORY_ONLY_SENTINEL')
         self.assertEqual(s_res_hist['total_matches'], 0)
 
         # Outline reports exact units without HTML markers

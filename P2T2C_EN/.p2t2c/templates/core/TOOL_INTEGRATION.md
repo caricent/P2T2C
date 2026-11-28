@@ -48,7 +48,6 @@ set -euo pipefail
 
 ## 3. On-Demand Core Skills
 
-- `.p2t2c/skills/core/SKILL.md`: Everyday core workflow summary.
 - `.p2t2c/skills/sot-authoring/SKILL.md`: Four-layer SOT authoring, `applies_to` bindings, and lossless retirement.
 - `.p2t2c/skills/r2-decision/SKILL.md`: R2 Decision Brief and `bind-truth` loop.
 - `.p2t2c/skills/spec-verify/SKILL.md`: Clean-context Diff x SOT verification for high-risk R1 and all R2.

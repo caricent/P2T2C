@@ -1,5 +1,4 @@
-# 项目拥有的紧凑配置；受管 legacy 默认值位于 .p2t2c/defaults.yaml（仅用于既有 0.14.x CPK/run）。
-# 当前核心工作流以 P2T2C_AGENTS.md 与 docs/sot/** 为权威。
+# 项目拥有的紧凑配置；当前核心工作流以 P2T2C_AGENTS.md 与 docs/sot/** 为权威。
 project:
   name: "YourProject"
   description: "请替换为项目描述"

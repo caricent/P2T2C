@@ -278,6 +278,11 @@ is_pre_017_root() {
   [[ -f "$root/.p2t2c/VERSION" ]] && grep -Eq '^0\.(1[0-6]|[0-9])\.' "$root/.p2t2c/VERSION"
 }
 
+is_pre_020_root() {
+  local root="$1"
+  [[ -f "$root/.p2t2c/VERSION" ]] && grep -Eq '^0\.(1[0-9]|[0-9])\.' "$root/.p2t2c/VERSION"
+}
+
 append_managed_path() {
   local root="$1" manifest="$2" rel="$3" existing
   validate_rel_path "$rel" "managed path in $manifest"
@@ -315,50 +320,56 @@ load_managed_files() {
     append_managed_path "$root" "$manifest" "$rel"
   done < "$manifest"
 
-  for rel in \
-    ".p2t2c/managed-files.txt" \
-    ".p2t2c/managed-modes.txt" \
-    ".p2t2c/CHECKSUMS.sha256" \
-    ".p2t2c/defaults.yaml" \
-    ".p2t2c/bin/check_p2t2c.pl" \
-    ".p2t2c/bin/check_p2t2c.sh" \
-    ".p2t2c/bin/p2t2c" \
-    ".p2t2c/bin/p2t2c_close.pl" \
-    ".p2t2c/bin/p2t2c_close.sh" \
-    ".p2t2c/bin/p2t2c_context.pl" \
-    ".p2t2c/bin/p2t2c_docs_migrate.pl" \
-    ".p2t2c/bin/p2t2c_documents.pl" \
-    ".p2t2c/bin/p2t2c_evidence.pl" \
-    ".p2t2c/bin/p2t2c_install.sh" \
-    ".p2t2c/bin/p2t2c_run.sh" \
-    ".p2t2c/bin/p2t2c_upgrade.sh" \
-    ".p2t2c/bin/p2t2c_verify.pl" \
-    ".p2t2c/lib/P2T2C/Checker.pm" \
-    ".p2t2c/lib/P2T2C/DocsMigration.pm" \
-    ".p2t2c/lib/P2T2C/Documents.pm" \
-    ".p2t2c/schemas/closure-receipt-v2.schema.json" \
-    ".p2t2c/schemas/context-capsule-v1.schema.json" \
-    ".p2t2c/schemas/design-v1.schema.json" \
-    ".p2t2c/schemas/evidence-summary-v1.schema.json" \
-    ".p2t2c/schemas/proposal-v1.schema.json" \
-    ".p2t2c/schemas/tasks-v1.schema.json" \
-    ".p2t2c/schemas/work-status-v1.schema.json" \
-    ".p2t2c/skills/admit-route/SKILL.md" \
-    ".p2t2c/skills/execute/SKILL.md" \
-    ".p2t2c/skills/core/SKILL.md" \
-    ".p2t2c/skills/verify-close/SKILL.md" \
-    "docs/proposals/README.md" \
-    "docs/specs/README.md" \
-    "docs/reference/archive/README.md"
-  do
-    if ! managed_contains "$rel"; then
-      echo "ERROR: managed-file manifest omits required release asset: $rel" >&2
-      exit 2
-    fi
-  done
-  if [[ "$(version_from "$root")" != "0.15.0" ]]; then
-    for rel in ".p2t2c/bin/p2t2c_runtime_guard.pl" ".p2t2c/lib/P2T2C/DocumentActions.pm" ".p2t2c/lib/P2T2C/DocumentTransactions.pm" ".p2t2c/templates/core/COMPACT_SP_TEMPLATE.md" ".p2t2c/schemas/proposal-v2.schema.json"; do
-      managed_contains "$rel" || die "managed-file manifest omits required release asset: $rel"
+  if is_pre_020_root "$root"; then
+    for rel in \
+      ".p2t2c/managed-files.txt" \
+      ".p2t2c/managed-modes.txt" \
+      ".p2t2c/CHECKSUMS.sha256" \
+      ".p2t2c/bin/check_p2t2c.sh" \
+      ".p2t2c/bin/p2t2c_install.sh" \
+      ".p2t2c/bin/p2t2c_upgrade.sh"
+    do
+      if ! managed_contains "$rel"; then
+        echo "ERROR: managed-file manifest omits required release asset: $rel" >&2
+        exit 2
+      fi
+    done
+  else
+    for rel in \
+      ".p2t2c/managed-files.txt" \
+      ".p2t2c/managed-modes.txt" \
+      ".p2t2c/CHECKSUMS.sha256" \
+      ".p2t2c/VERSION" \
+      ".p2t2c/manifest.yaml" \
+      ".p2t2c/bin/check_p2t2c.sh" \
+      ".p2t2c/bin/p2t2c" \
+      ".p2t2c/bin/p2t2c_install.sh" \
+      ".p2t2c/bin/p2t2c_upgrade.sh" \
+      ".p2t2c/lib/P2T2C/Documents.pm" \
+      ".p2t2c/lib/P2T2C/SOT.pm" \
+      ".p2t2c/templates/core/COMPACT_SP_TEMPLATE.md" \
+      ".p2t2c/templates/core/SP_TEMPLATE.md" \
+      ".p2t2c/templates/core/TOOL_INTEGRATION.md" \
+      ".p2t2c/templates/core/design.md" \
+      ".p2t2c/templates/core/tasks.md" \
+      ".p2t2c/templates/project_config.example.yaml" \
+      ".p2t2c/templates/truth/SOT_DOCUMENT_TEMPLATE.md" \
+      ".p2t2c/templates/truth/manifest.example.yaml" \
+      ".p2t2c/skills/handoff/SKILL.md" \
+      ".p2t2c/skills/r2-decision/SKILL.md" \
+      ".p2t2c/skills/sot-authoring/SKILL.md" \
+      ".p2t2c/skills/spec-verify/SKILL.md" \
+      "P2T2C_AGENTS.md" \
+      "P2T2C_README.md" \
+      "docs/proposals/README.md" \
+      "docs/specs/README.md" \
+      "docs/sot/governance/P2T2C_GOVERNANCE.md" \
+      "docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md"
+    do
+      if ! managed_contains "$rel"; then
+        echo "ERROR: managed-file manifest omits required release asset: $rel" >&2
+        exit 2
+      fi
     done
   fi
 }
@@ -488,27 +499,46 @@ cleanup_empty_legacy_dirs() {
     "templates/truth"
     "templates/upgrade"
     "templates"
+    ".p2t2c/templates/adr"
     ".p2t2c/templates/change_packs"
+    ".p2t2c/templates/closure"
+    ".p2t2c/templates/execution"
+    ".p2t2c/templates/install"
+    ".p2t2c/templates/upgrade"
+    ".p2t2c/templates/core"
     ".p2t2c/generated"
     ".p2t2c/evals"
+    ".p2t2c/prompts"
     ".p2t2c/schemas"
+    ".p2t2c/runs"
     ".p2t2c/lib/P2T2C"
     ".p2t2c/lib"
     ".p2t2c/skills/admit-route"
-    ".p2t2c/skills/execute"
-    ".p2t2c/skills/verify-close"
     ".p2t2c/skills/core"
+    ".p2t2c/skills/design-refinement"
+    ".p2t2c/skills/execute"
     ".p2t2c/skills/handoff"
+    ".p2t2c/skills/independent-review"
     ".p2t2c/skills/r2-decision"
+    ".p2t2c/skills/risk-aware-tdd"
+    ".p2t2c/skills/root-cause-debugging"
     ".p2t2c/skills/sot-authoring"
     ".p2t2c/skills/spec-verify"
-    ".p2t2c/templates/core"
+    ".p2t2c/skills/verify-close"
+    ".p2t2c/skills/workspace-isolation"
+    ".p2t2c/skills"
     "docs/sot/_history/governance"
     "docs/sot/_history"
     "docs/reference/archive"
+    "docs/reference"
+    "docs/adr"
+    "docs/change_packs"
+    "docs/closure/evidence"
+    "docs/closure"
+    "docs/submit_proposals"
+    "specs"
     "docs/proposals"
     "docs/specs"
-    "docs/closure/evidence"
     "migrations/p2t2c"
     "migrations"
   )
@@ -532,10 +562,8 @@ write_lock() {
 
 assert_docs_layout_rollback_ready() {
   local runtime="$1"
-  (cd "$target_root" && perl -I"$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/lib" -MP2T2C::DocumentActions -e '
-    my $cap=P2T2C::DocumentActions::runtime_capabilities($ARGV[0]);
-    P2T2C::DocsMigration::template_rollback_ready($cap->{standard},1);
-  ' "$runtime") || die "restore a document layout compatible with the target runtime first"
+  perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" runtime-guard --rollback-ready "$target_root" "$runtime" \
+    || die "restore a document layout compatible with the target runtime first"
 }
 
 rollback() {
@@ -601,13 +629,13 @@ rollback() {
 with_document_runtime_guard() {
   local runtime="$1"
   if [[ -n "${P2T2C_RUNTIME_LOCK_OWNER:-}" ]]; then
-    perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_runtime_guard.pl" --check "$target_root" "$P2T2C_RUNTIME_LOCK_OWNER" \
+    perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" runtime-guard --check "$target_root" "$P2T2C_RUNTIME_LOCK_OWNER" \
       || die "runtime operation does not own the document lock"
     return
   fi
   [[ -z "$SOURCE_SNAPSHOT" || ! -e "$SOURCE_SNAPSHOT" ]] || rm -f "$SOURCE_SNAPSHOT"
   SOURCE_SNAPSHOT=""
-  exec perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_runtime_guard.pl" "$target_root" "$runtime" "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_upgrade.sh" "${P2T2C_RUNTIME_OPERATION_ARGS[@]}"
+  exec perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" runtime-guard "$target_root" "$runtime" "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_upgrade.sh" "${P2T2C_RUNTIME_OPERATION_ARGS[@]}"
 }
 
 assert_root_dir "$target_root" "target"
@@ -655,7 +683,7 @@ fi
 source_root="$(cd "$source_dir" && pwd -P)"
 assert_root_dir "$source_root" "source"
 if [[ "$mode" == "dry-run" ]]; then
-  (cd "$target_root" && perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_documents.pl" compatibility --runtime "$source_root" --json) \
+  (cd "$target_root" && perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" compatibility --runtime "$source_root" --json) \
     || die "target documents are incompatible with the requested runtime"
 else
   with_document_runtime_guard "$source_root"
@@ -695,9 +723,35 @@ assert_rel_components "$target_root" "docs/sot/manifest.yaml" optional_regular "
 target_version="$(version_from "$target_root")"
 source_version="$(version_from "$source_root")"
 legacy=0
+legacy_artifacts_blocked=0
+legacy_artifacts=()
 
 if [[ ! -f "$target_root/.p2t2c/manifest.yaml" || ! -f "$target_root/.p2t2c/lock.sha256" ]]; then
   legacy=1
+fi
+
+if ! is_pre_020_root "$source_root"; then
+  if [[ -d "$target_root/.p2t2c/runs" && ! -L "$target_root/.p2t2c/runs" ]]; then
+    while IFS= read -r run_item; do
+      [[ -n "$run_item" ]] && legacy_artifacts+=(".p2t2c/runs/$run_item")
+    done < <(find "$target_root/.p2t2c/runs" -mindepth 1 -maxdepth 1 ! -name '.gitignore' -exec basename {} \; | LC_ALL=C sort)
+  fi
+  for legacy_pat in \
+    "docs/change_packs/CPK-*.md" \
+    "docs/closure/CR-*.md" \
+    "docs/closure/evidence/EV-*.jsonl" \
+    "docs/adr/ADR-*.md" \
+    "docs/submit_proposals/SP-*.md" \
+    "specs/*/spec.md" \
+    "specs/*/work.md"
+  do
+    while IFS= read -r legacy_hit; do
+      [[ -n "$legacy_hit" ]] && legacy_artifacts+=("${legacy_hit#"$target_root/"}")
+    done < <(compgen -G "$target_root/$legacy_pat" || true)
+  done
+  if [[ "${#legacy_artifacts[@]}" -gt 0 ]]; then
+    legacy_artifacts_blocked=1
+  fi
 fi
 
 updates=()
@@ -761,6 +815,9 @@ for managed_rel in "${ALL_MANAGED[@]}"; do
     if [[ ! -f "$target_root/$rel" ]]; then
       continue
     fi
+    if [[ " ${removes[*]} " == *" $rel "* ]]; then
+      continue
+    fi
     target_hash="$(sha256_file "$target_root/$rel")"
     locked_hash="$(lock_hash_for "$rel" || true)"
     if [[ -n "$locked_hash" && "$target_hash" == "$locked_hash" ]]; then
@@ -822,6 +879,15 @@ if [[ "$legacy" -eq 1 ]]; then
   echo "This script will not directly overwrite a legacy project. Add P2T2C upgrade metadata first or migrate manually with human review."
 fi
 
+if [[ "$legacy_artifacts_blocked" -eq 1 ]]; then
+  echo
+  echo "Legacy compatibility required: active or unmigrated 0.13/0.14.x legacy artifacts block direct upgrade to $source_version:"
+  for legacy_item in "${legacy_artifacts[@]}"; do
+    echo "- $legacy_item"
+  done
+  echo "Close open CPK/runs and archive legacy documents via legacy-compat/bin/p2t2c_legacy_upgrade.sh (see legacy-compat/README.md) before upgrading to 0.20.0+."
+fi
+
 print_list "Updated automatically" "${updates[@]}" "${creates[@]}"
 print_list "Removed obsolete" "${removes[@]}"
 print_list "Skipped protected or unlocked paths" "${skipped[@]}"
@@ -830,7 +896,7 @@ print_list "Missing from source" "${missing_source[@]}"
 print_list "Unchanged" "${unchanged[@]}"
 
 if [[ "$mode" == "dry-run" ]]; then
-  [[ "${#missing_source[@]}" -eq 0 ]] || exit 1
+  [[ "$legacy_artifacts_blocked" -eq 0 && "${#missing_source[@]}" -eq 0 ]] || exit 1
   exit 0
 fi
 
@@ -848,6 +914,26 @@ upgrade_dir="$(mktemp -d "$target_root/.p2t2c/upgrade/$upgrade_id.XXXXXX")" || d
 upgrade_id="$(basename "$upgrade_dir")"
 safe_mkdir_rel "$upgrade_dir" "backup" "upgrade backup"
 safe_mkdir_rel "$upgrade_dir" "conflicts" "upgrade conflicts"
+
+if [[ "$legacy_artifacts_blocked" -eq 1 ]]; then
+  {
+    echo "# P2T2C Upgrade Report — $upgrade_id"
+    echo
+    echo "Status: LEGACY_COMPAT_REQUIRED"
+    echo "From: $target_version"
+    echo "To: $source_version"
+    echo
+    echo "## Blocking Legacy Artifacts"
+    for legacy_item in "${legacy_artifacts[@]}"; do
+      echo "- $legacy_item"
+    done
+    echo
+    echo "No workflow files were overwritten. Close open legacy runs and archive legacy documents with legacy-compat/bin/p2t2c_legacy_upgrade.sh before upgrading to $source_version."
+  } | atomic_write_rel "$upgrade_dir" "upgrade-report.md" "legacy compatibility upgrade report"
+  echo
+  echo "Apply stopped. Legacy compatibility report: $upgrade_dir/upgrade-report.md"
+  exit 1
+fi
 
 if [[ "$legacy" -eq 1 ]]; then
   {

@@ -1,6 +1,5 @@
 .PHONY: check check-releases check-en check-cn check-parity checksums smoke smoke-all smoke-daily smoke-contract smoke-security smoke-transaction smoke-migration smoke-locale smoke-coverage refresh-release-metadata
 
-SMOKE_WORK_ARG = $(if $(WORK_ID),--pre-close-work-id "$(WORK_ID)",)
 BASE ?= HEAD
 SMOKE_JOBS ?= 3
 
@@ -10,18 +9,13 @@ check-releases:
 	$(MAKE) -j2 check-en check-cn
 
 check-en:
-	$(MAKE) -C P2T2C_EN check WORK_ID="$(WORK_ID)"
+	$(MAKE) -C P2T2C_EN check
 
 check-cn:
-	$(MAKE) -C P2T2C_CN check WORK_ID="$(WORK_ID)"
+	$(MAKE) -C P2T2C_CN check
 
 check-parity:
-	@set -eu; work_id="$(WORK_ID)"; \
-	if printf '%s\n' "$$work_id" | grep -Eq '^CPK-[A-Za-z0-9._-]+$$'; then \
-		bash scripts/check_release_parity.sh --pre-close-work-id "$$work_id"; \
-	else \
-		bash scripts/check_release_parity.sh; \
-	fi
+	bash scripts/check_release_parity.sh
 
 checksums:
 	$(MAKE) -j2 checksums-en checksums-cn
@@ -36,25 +30,25 @@ checksums-cn:
 smoke: smoke-all
 
 smoke-all:
-	bash scripts/release_smoke_test.sh --suite all --jobs "$(SMOKE_JOBS)" $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite all --jobs "$(SMOKE_JOBS)"
 
 smoke-daily:
-	bash scripts/release_smoke_test.sh --suite daily --jobs "$(SMOKE_JOBS)" --changed-from "$(BASE)" $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite daily --jobs "$(SMOKE_JOBS)" --changed-from "$(BASE)"
 
 smoke-contract:
-	bash scripts/release_smoke_test.sh --suite contract $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite contract
 
 smoke-security:
-	bash scripts/release_smoke_test.sh --suite security $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite security
 
 smoke-transaction:
-	bash scripts/release_smoke_test.sh --suite transaction $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite transaction
 
 smoke-migration:
-	bash scripts/release_smoke_test.sh --suite migration $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite migration
 
 smoke-locale:
-	bash scripts/release_smoke_test.sh --suite locale $(SMOKE_WORK_ARG)
+	bash scripts/release_smoke_test.sh --suite locale
 
 smoke-coverage:
 	bash scripts/release_smoke_test.sh --coverage-only

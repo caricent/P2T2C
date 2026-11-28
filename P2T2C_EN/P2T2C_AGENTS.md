@@ -1,6 +1,6 @@
 # P2T2C_AGENTS.md — AI Entry
 
-P2T2C 0.19 helps one person and AI deliver quickly and reliably: agree on the goal, locate impacted SOT deterministically, work continuously, verify high-risk diffs independently, and keep minimal records. Only docs/sot/** (excluding cold history and derived indexes) defines current rules.
+P2T2C 0.20 helps one person and AI deliver quickly and reliably: agree on the goal, locate impacted SOT deterministically, work continuously, verify high-risk diffs independently, and keep minimal records. Only docs/sot/** (excluding cold history and derived indexes) defines current rules.
 
 ## Start and Continue
 
@@ -27,5 +27,5 @@ P2T2C 0.19 helps one person and AI deliver quickly and reliably: agree on the go
 - Current SPs live in docs/proposals/; standard design and tasks live in docs/specs/.
 - Fields, Hooks integration, and on-demand core skills: P2T2C_README.md, .p2t2c/templates/core/TOOL_INTEGRATION.md, and .p2t2c/skills/{sot-authoring,r2-decision,spec-verify,handoff}/SKILL.md.
 - Full governance: docs/sot/governance/P2T2C_GOVERNANCE.md.
-- Only work with an existing CPK/run uses legacy context/status/evidence/verify/close. Do not convert configuration or evidence.
-- Read `docs/sot/_history/`, cold archive, raw legacy output, or migration records only for the corresponding recovery, conflict, or audit.
+- For legacy 0.13/0.14.x CPK/run/ADR projects, close and archive via repository-level `legacy-compat/` before upgrading.
+- Read `docs/sot/_history/`, cold archives, or migration records only for the corresponding recovery, conflict, or audit.

@@ -1,6 +1,6 @@
 # P2T2C 核心工作流
 
-P2T2C 表示 Proposal-to-Truth-to-Code。0.19 面向一个人与 AI 又快又好地交付：明确目标 → 确定性定位受影响 SOT → AI 连续实现与按需独立核验 → 最小记录并交付。方法、工具和记录形态由 AI 自主选择；已有明确决定不重复确认。
+P2T2C 表示 Proposal-to-Truth-to-Code。0.20 面向一个人与 AI 又快又好地交付：30 个受管纯核心文件，明确目标 → 确定性定位受影响 SOT → AI 连续实现与按需独立核验 → 最小记录并交付。方法、工具和记录形态由 AI 自主选择；已有明确决定不重复确认。
 
 ## 日常工作
 
@@ -61,6 +61,10 @@ R1-Direct 无需归档。有持久化记录时，AI 如实更新完成信息后�
 
 ## 按需维护与升级
 
-新安装生成的 `.p2t2c/project_config.yaml` 为纯核心配置，不再复制旧版 `methodology` 规则；`validate-docs --proposal` 定位当前记录，`--ready` 排查归档受阻，`expand` 与 `recover` 按需用于扩展与中断恢复。
+新安装交付 30 个受管纯核心文件并初始化纯核心 `.p2t2c/project_config.yaml` 与 `docs/sot/manifest.yaml`；`p2t2c check`（及兼容入口 `bash .p2t2c/bin/check_p2t2c.sh`）执行纯核心与 SOT 完整性检查，`validate-docs --proposal`、`--ready` 与 `recover` 按需用于诊断与中断恢复。`p2t2c expand` 已在 0.20.0 下线（compact v2 已原生支持 R1 与轻量 R2，重大架构请使用 `p2t2c create --shape standard`）。
 
-普通升级保留项目拥有的配置、SOT、活动记录和 legacy 字节，不移动项目文档；对项目拥有的 `docs/sot/manifest.yaml`，仅在事务备份保护下同步受管治理条目与冷历史路径并支持字节级回滚。受支持降级在替换工具前拒绝目标运行时无法读取的记录（含已完成 compact、compact R2 与多文件 `truth_refs`）；既有 0.14.x CPK/run 继续原 legacy 流程。
+0.15–0.19 纯核心项目升级至 0.20.0 时保留项目拥有的配置、SOT、活动记录与冷归档，并在事务备份保护下自动清理未改动的旧版受管文件、同步 `docs/sot/manifest.yaml` 受管治理条目（支持字节级回滚）。受支持降级在替换工具前拒绝目标运行时无法读取的记录（含已完成 compact、compact R2 与多文件 `truth_refs`）。仍含未收口或未迁移 0.13/0.14.x CPK/run/ADR 的老项目由主升级器安全拦截，请使用 P2T2C 仓库级 `legacy-compat/` 完成收口归档后再升级。
+
+## 许可与致谢
+
+P2T2C 采用 MIT License（Copyright (c) 2026 Caricent and jasonbaoly）。核心动作模型与 `design.md` / `tasks.md` 分工参考了 MIT 许可的 [Fission-AI/OpenSpec](https://github.com/Fission-AI/OpenSpec)（Copyright (c) 2024 OpenSpec Contributors），无 OpenSpec 运行时依赖。

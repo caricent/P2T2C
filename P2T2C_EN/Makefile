@@ -1,6 +1,6 @@
-.PHONY: check managed-files checksums p2t2c-verify p2t2c-install-dry-run p2t2c-install p2t2c-upgrade-dry-run p2t2c-upgrade p2t2c-rollback
+.PHONY: check managed-files checksums p2t2c-install-dry-run p2t2c-install p2t2c-upgrade-dry-run p2t2c-upgrade p2t2c-rollback
 check: managed-files
-	bash ../scripts/release_make_check.sh "$(WORK_ID)"
+	bash ../scripts/release_make_check.sh
 
 managed-files:
 	@set -eu; \
@@ -28,11 +28,6 @@ managed-files:
 checksums: managed-files
 	shasum -a 256 -c .p2t2c/CHECKSUMS.sha256
 	shasum -a 256 -c .p2t2c/lock.sha256
-
-p2t2c-verify:
-	@if [ -z "$(WORK_ID)" ]; then echo "ERROR: set WORK_ID=CPK-..."; exit 2; fi
-	@if [ -z "$(PROFILE)" ]; then echo "ERROR: set PROFILE=fast|impacted|full|governance"; exit 2; fi
-	./.p2t2c/bin/p2t2c verify --work-id "$(WORK_ID)" --profile "$(PROFILE)" $(if $(JOBS),--jobs "$(JOBS)",)
 
 p2t2c-install-dry-run:
 	@if [ -z "$(TARGET)" ]; then echo "ERROR: set TARGET=/path/to/project"; exit 2; fi

@@ -59,7 +59,22 @@ class UpgradeTests(Fixture):
     def upgrade(self):
         before = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} if (self.root / '.p2t2c/upgrade').exists() else set()
         self.command(['bash', str(SOURCE / '.p2t2c/bin/p2t2c_upgrade.sh'), '--apply', '--source', str(SOURCE)])
-        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.19.0')
+        self.assertEqual((self.root / '.p2t2c/VERSION').read_text().strip(), '0.20.0')
+        # Verify retired 0.14.x legacy files and directories were cleaned up transactionally
+        for retired in [
+            '.p2t2c/defaults.yaml',
+            '.p2t2c/bin/p2t2c_evidence.pl',
+            '.p2t2c/bin/p2t2c_context.pl',
+            '.p2t2c/bin/p2t2c_run.sh',
+            '.p2t2c/bin/p2t2c_close.sh',
+            '.p2t2c/bin/p2t2c_docs_migrate.pl',
+            '.p2t2c/lib/P2T2C/Checker.pm',
+            '.p2t2c/lib/P2T2C/DocsMigration.pm',
+            '.p2t2c/prompts',
+            '.p2t2c/schemas',
+            'docs/reference',
+        ]:
+            self.assertFalse((self.root / retired).exists(), f'retired path survived upgrade: {retired}')
         created = {p for p in (self.root / '.p2t2c/upgrade').glob('*') if p.is_dir()} - before
         self.assertEqual(len(created), 1)
         return created.pop()
@@ -114,10 +129,12 @@ class UpgradeTests(Fixture):
         after = self.snapshot()
         for path, expected in original.items():
             self.assertEqual(after.get(path), expected, path)
-        self.assertFalse((self.root / '.p2t2c/lib/P2T2C/DocumentActions.pm').exists())
         self.assertFalse((self.root / '.p2t2c/lib/P2T2C/SOT.pm').exists())
+        self.assertTrue((self.root / '.p2t2c/defaults.yaml').is_file())
+        self.assertTrue((self.root / '.p2t2c/bin/p2t2c_evidence.pl').is_file())
         self.assertTrue((self.root / 'docs/sot/governance/P2T2C_GOVERNANCE_HISTORY.md').is_file())
         self.assertFalse((self.root / 'docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md').exists())
+        self.assertFalse((self.root / '.p2t2c/skills/spec-verify').exists())
         self.run_cli('archive', '--spec', spec)
 
     def test_upgrade_syncs_governance_manifest_and_preserves_custom_sot_entries(self):
@@ -158,8 +175,8 @@ class UpgradeTests(Fixture):
         script = self.base / 'p2t2c_upgrade.sh'
         marker = self.base / 'child.pid'
         script.write_text('#!/bin/bash\nprintf "%s\\n" "$$" > "' + str(marker) + '"\nsleep 2\n')
-        guard = SOURCE / '.p2t2c/bin/p2t2c_runtime_guard.pl'
-        proc = subprocess.Popen(['perl', str(guard), str(self.root), str(SOURCE), str(script)],
+        guard = SOURCE / '.p2t2c/bin/p2t2c'
+        proc = subprocess.Popen(['perl', str(guard), 'runtime-guard', str(self.root), str(SOURCE), str(script)],
                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         deadline = time.monotonic() + 10
         while not marker.exists() and proc.poll() is None and time.monotonic() < deadline:time.sleep(0.02)

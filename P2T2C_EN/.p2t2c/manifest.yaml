@@ -1,4 +1,4 @@
-version: "0.19.0"
+version: "0.20.0"
 workflow: "P2T2C Core Workflow"
 upgrade_model: "ai_readable_safe_upgrade"
 language: "en-US"
@@ -11,25 +11,20 @@ metadata:
   checksum_file: ".p2t2c/CHECKSUMS.sha256"
   managed_files: ".p2t2c/managed-files.txt"
   managed_modes: ".p2t2c/managed-modes.txt"
-  ownership_file: ".p2t2c/ownership.yaml"
   lock_file: ".p2t2c/lock.sha256"
   upgrade_root: ".p2t2c/upgrade"
-  docs_migration_root: ".p2t2c/docs-migrate"
   document_transaction_root: ".p2t2c/documents"
   internal_asset_root: ".p2t2c"
   script_root: ".p2t2c/bin"
   skill_root: ".p2t2c/skills"
-  schema_root: ".p2t2c/schemas"
-  legacy_run_root: ".p2t2c/runs"
-  legacy_cache_root: ".p2t2c/cache"
-  defaults_file: ".p2t2c/defaults.yaml"
-  context_cli: ".p2t2c/bin/p2t2c"
+  cli: ".p2t2c/bin/p2t2c"
   project_config_file: ".p2t2c/project_config.yaml"
   project_config_ownership: "project_owned_initialized_on_fresh_install_not_release_managed"
   sot_manifest_file: "docs/sot/manifest.yaml"
   sot_manifest_ownership: "project_owned_initialized_on_fresh_install_not_release_managed"
   sot_policy_file: ".p2t2c/sot_policy.yaml"
   sot_cold_history_root: "docs/sot/_history"
+  legacy_compat_archive: "legacy-compat/"
 
 canonical_entries:
   human: "P2T2C_README.md"
@@ -40,6 +35,7 @@ policy:
   document_formats: "standard-v1,compact-v2"
   default_shape: "standard"
   compact_status: "stable"
+  expand_status: "retired"
   core_actions: "explore,propose,apply,verify,archive"
   active_document_roots: "docs/proposals,docs/specs,docs/sot"
   cold_archive_root: "docs/reference/archive"
@@ -49,11 +45,7 @@ policy:
   archive_runs_tests: false
   archive_generates_evidence: false
   release_smoke_scope: "explicit_release_ci_only"
-  legacy_methodology_profile: "p2t2c-adaptive-v2"
-  legacy_context_views: "context-capsule-v1,work-status-v1,evidence-summary-v1"
-  legacy_closure_receipts: "closure-receipt-v1,closure-receipt-v2"
-  legacy_evidence_schema: "event-v1"
-  legacy_defaults_semantics: "preserved"
+  legacy_engine_location: "legacy-compat"
   release_smoke_suites: "contract,security,transaction,migration,locale,daily,all"
   dry_run_required: true
   source_checksums_required_before_apply: true
@@ -69,10 +61,10 @@ policy:
   obsolete_managed_files_removed_when_lock_matches: true
   visible_release_dirs:
     - "docs"
-  managed_docs_language: "English-only inside this release root"
+  managed_docs_language: "English monolingual managed docs inside this release root"
 
 compatibility:
-  new_install: "New installs use the proposals/specs/sot core layout; Archive does not orchestrate project tests or CI."
-  new_work_after_upgrade: "New 0.16 work uses core actions; existing CPK/runs keep their original config and legacy engine."
-  historical_artifacts: "CPK v2/v3, event v1, receipt v1/v2, CR, ADR, and legacy specs are not rewritten; only explicit docs-migrate moves them to cold archive."
-  project_truth: "Normal upgrade must not modify project-owned SOT or decisions."
+  new_install: "Fresh installs ship 30 release-managed pure-core files using proposals/specs/sot; Archive never orchestrates project tests or CI."
+  upgrade_from_core: "Clean 0.15–0.19 core projects upgrade directly to 0.20.0; unmodified retired managed files are removed transactionally with byte-exact rollback."
+  legacy_014_projects: "Projects with active or unmigrated 0.13/0.14.x CPK, CR, runs, ADRs, or legacy specs are blocked safely by the main upgrader; close and archive via repository-level legacy-compat/ first."
+  project_truth: "Normal upgrades never modify project-owned SOT or decisions."

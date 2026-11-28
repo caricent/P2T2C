@@ -397,50 +397,32 @@ load_managed_files() {
     ".p2t2c/managed-files.txt" \
     ".p2t2c/managed-modes.txt" \
     ".p2t2c/CHECKSUMS.sha256" \
-    ".p2t2c/defaults.yaml" \
-    ".p2t2c/bin/check_p2t2c.pl" \
+    ".p2t2c/VERSION" \
+    ".p2t2c/manifest.yaml" \
     ".p2t2c/bin/check_p2t2c.sh" \
     ".p2t2c/bin/p2t2c" \
-    ".p2t2c/bin/p2t2c_close.pl" \
-    ".p2t2c/bin/p2t2c_close.sh" \
-    ".p2t2c/bin/p2t2c_context.pl" \
-    ".p2t2c/bin/p2t2c_docs_migrate.pl" \
-    ".p2t2c/bin/p2t2c_documents.pl" \
-    ".p2t2c/bin/p2t2c_runtime_guard.pl" \
-    ".p2t2c/bin/p2t2c_evidence.pl" \
     ".p2t2c/bin/p2t2c_install.sh" \
-    ".p2t2c/bin/p2t2c_run.sh" \
-    ".p2t2c/bin/p2t2c_sot.pl" \
     ".p2t2c/bin/p2t2c_upgrade.sh" \
-    ".p2t2c/bin/p2t2c_verify.pl" \
-    ".p2t2c/lib/P2T2C/Checker.pm" \
-    ".p2t2c/lib/P2T2C/DocsMigration.pm" \
     ".p2t2c/lib/P2T2C/Documents.pm" \
-    ".p2t2c/lib/P2T2C/DocumentActions.pm" \
-    ".p2t2c/lib/P2T2C/DocumentTransactions.pm" \
     ".p2t2c/lib/P2T2C/SOT.pm" \
     ".p2t2c/templates/core/COMPACT_SP_TEMPLATE.md" \
+    ".p2t2c/templates/core/SP_TEMPLATE.md" \
+    ".p2t2c/templates/core/TOOL_INTEGRATION.md" \
+    ".p2t2c/templates/core/design.md" \
+    ".p2t2c/templates/core/tasks.md" \
+    ".p2t2c/templates/project_config.example.yaml" \
+    ".p2t2c/templates/truth/SOT_DOCUMENT_TEMPLATE.md" \
     ".p2t2c/templates/truth/manifest.example.yaml" \
-    ".p2t2c/templates/truth/sot_policy.example.yaml" \
-    ".p2t2c/schemas/closure-receipt-v2.schema.json" \
-    ".p2t2c/schemas/context-capsule-v1.schema.json" \
-    ".p2t2c/schemas/design-v1.schema.json" \
-    ".p2t2c/schemas/evidence-summary-v1.schema.json" \
-    ".p2t2c/schemas/proposal-v1.schema.json" \
-    ".p2t2c/schemas/proposal-v2.schema.json" \
-    ".p2t2c/schemas/tasks-v1.schema.json" \
-    ".p2t2c/schemas/work-status-v1.schema.json" \
-    ".p2t2c/skills/admit-route/SKILL.md" \
-    ".p2t2c/skills/execute/SKILL.md" \
-    ".p2t2c/skills/core/SKILL.md" \
     ".p2t2c/skills/handoff/SKILL.md" \
     ".p2t2c/skills/r2-decision/SKILL.md" \
     ".p2t2c/skills/sot-authoring/SKILL.md" \
     ".p2t2c/skills/spec-verify/SKILL.md" \
-    ".p2t2c/skills/verify-close/SKILL.md" \
+    "P2T2C_AGENTS.md" \
+    "P2T2C_README.md" \
     "docs/proposals/README.md" \
     "docs/specs/README.md" \
-    "docs/reference/archive/README.md"
+    "docs/sot/governance/P2T2C_GOVERNANCE.md" \
+    "docs/sot/_history/governance/P2T2C_GOVERNANCE_HISTORY.md"
   do
     if ! managed_contains "$rel"; then
       echo "ERROR: managed-file manifest omits required release asset: $rel" >&2
@@ -608,7 +590,7 @@ fi
 
 project_config_action="kept existing project configuration"
 if [[ ! -e "$target_root/.p2t2c/project_config.yaml" ]]; then
-  project_config_action="create .p2t2c/project_config.yaml from the adaptive advisory template"
+  project_config_action="create .p2t2c/project_config.yaml from the core configuration template"
 fi
 sot_manifest_action="kept existing SOT manifest"
 if [[ ! -e "$target_root/docs/sot/manifest.yaml" ]]; then
@@ -683,13 +665,13 @@ fi
 with_document_runtime_guard() {
   local runtime="$1"
   if [[ -n "${P2T2C_RUNTIME_LOCK_OWNER:-}" ]]; then
-    perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_runtime_guard.pl" --check "$target_root" "$P2T2C_RUNTIME_LOCK_OWNER" \
+    perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" runtime-guard --check "$target_root" "$P2T2C_RUNTIME_LOCK_OWNER" \
       || die "runtime operation does not own the document lock"
     return
   fi
   [[ -z "$SOURCE_SNAPSHOT" || ! -e "$SOURCE_SNAPSHOT" ]] || rm -f "$SOURCE_SNAPSHOT"
   SOURCE_SNAPSHOT=""
-  exec perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_runtime_guard.pl" "$target_root" "$runtime" "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_install.sh" "${P2T2C_RUNTIME_OPERATION_ARGS[@]}"
+  exec perl "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c" runtime-guard "$target_root" "$runtime" "$P2T2C_RUNTIME_GUARD_ROOT/.p2t2c/bin/p2t2c_install.sh" "${P2T2C_RUNTIME_OPERATION_ARGS[@]}"
 }
 
 with_document_runtime_guard "$source_root"

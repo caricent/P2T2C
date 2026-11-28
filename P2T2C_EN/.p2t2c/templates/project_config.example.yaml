@@ -1,8 +1,7 @@
-# Project-owned compact configuration. Managed legacy defaults live in .p2t2c/defaults.yaml (open 0.14.x CPK/run only).
-# Active core work follows P2T2C_AGENTS.md and docs/sot/**.
+# Project-owned compact config; P2T2C_AGENTS.md and docs/sot/** are authoritative for the core workflow.
 project:
   name: "YourProject"
-  description: "Replace with the project description"
+  description: "Replace with your project description"
   language: "en-US"
   language_policy: "monolingual_release_root"
 

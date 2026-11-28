@@ -1,6 +1,6 @@
 # P2T2C_AGENTS.md — AI 入口
 
-P2T2C 0.19 服务于一个人与 AI 又快又好地交付：明确目标，确定性定位 SOT，连续推进，独立核验高风险改动，最小记录。当前规则只由 docs/sot/**（冷历史与派生索引除外）定义。
+P2T2C 0.20 服务于一个人与 AI 又快又好地交付：明确目标，确定性定位 SOT，连续推进，独立核验高风险改动，最小记录。当前规则只由 docs/sot/**（冷历史与派生索引除外）定义。
 
 ## 开始与继续
 
@@ -27,5 +27,5 @@ P2T2C 0.19 服务于一个人与 AI 又快又好地交付：明确目标，确�
 - 当前 SP 位于 docs/proposals/；standard 的设计与任务位于 docs/specs/。
 - 文档字段、Hooks 接入与按需核心 Skills：P2T2C_README.md、.p2t2c/templates/core/TOOL_INTEGRATION.md、.p2t2c/skills/{sot-authoring,r2-decision,spec-verify,handoff}/SKILL.md。
 - 完整治理：docs/sot/governance/P2T2C_GOVERNANCE.md。
-- 仅当前工作确有既存 CPK/run 时，使用原 legacy context/status/evidence/verify/close。配置和证据不转换。
-- `docs/sot/_history/`、冷归档、原始 legacy 日志和迁移记录只在对应恢复、冲突或审计时读取。
+- 若老项目仍含 0.13/0.14.x CPK/run/ADR，请使用 P2T2C 仓库级 `legacy-compat/` 完成收口与归档后再升级。
+- `docs/sot/_history/`、冷归档和迁移记录只在对应恢复、冲突或审计时读取。

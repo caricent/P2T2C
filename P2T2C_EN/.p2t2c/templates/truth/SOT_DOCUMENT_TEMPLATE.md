@@ -40,3 +40,21 @@ Architecture and authoring reminders:
 - **In-place convergence and lossless retirement**: Revise evolving rules in place; move superseded clauses after extracting active obligations via `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply`. Active prose must not contain `Status: Superseded`, `Partially superseded`, or stacked patch banners.
 - **Physical layering**: Isolate large dictionaries, token catalogs, and frozen prompts into `*_RESOURCES.md` (`kind: "exact_resource"` in `manifest.yaml`); keep individual active prose files under ~25,000 chars and split by sub-domain when larger.
 - **Exclusions**: One-off trial spend logs, temporary tool-call IDs, single-run logs, and full test assertion scripts do not belong in active SOT.
+
+## Optional SOT Anti-Entropy Policy (`.p2t2c/sot_policy.yaml`)
+
+For larger SOT corpora (e.g. >= 15 active prose files or >= 100 KB), create `.p2t2c/sot_policy.yaml` to run `p2t2c sot lint` in `strict` mode in CI (defaults to `advisory` when absent):
+
+```yaml
+schema_version: 1
+sot_policy:
+  mode: advisory # off | advisory | strict
+  active_prose_char_budget: 25000
+  budget_exempt_paths: []
+  forbid_partially_superseded: true
+  forbid_stacked_amendments: true
+  forbid_temp_noise_patterns:
+    - "call_[0-9a-f]{10,}"
+  derived_index_path: "none" # set to "docs/sot/INDEX.md" when enabling a derived index
+  custom_forbidden_terms: []
+```

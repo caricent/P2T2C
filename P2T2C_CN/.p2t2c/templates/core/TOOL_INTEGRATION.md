@@ -48,7 +48,6 @@ set -euo pipefail
 
 ## 3. 按需核心 Skills
 
-- `.p2t2c/skills/core/SKILL.md`：日常核心工作流总览。
 - `.p2t2c/skills/sot-authoring/SKILL.md`：四层 SOT 编写、`applies_to` 绑定与无损冷迁。
 - `.p2t2c/skills/r2-decision/SKILL.md`：R2 Decision Brief 与 `bind-truth` 闭环。
 - `.p2t2c/skills/spec-verify/SKILL.md`：高风险 R1 / R2 独立上下文 Diff × SOT 核验。

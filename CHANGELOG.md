@@ -2,6 +2,13 @@
 
 All notable changes to P2T2C are documented here.
 
+## 0.20.0 - 2026-11-28
+
+- Split Legacy 0.14.x completely out of the main distributable release roots (`DEC-GOV-024`, `RULE-GOV-015`, `RULE-GOV-020`): moved the 34 legacy 0.14.x files (4,413 lines: `p2t2c_evidence.pl`, `p2t2c_context.pl`, `p2t2c_run.sh`, `p2t2c_close.*`, `p2t2c_verify.pl`, `defaults.yaml`, legacy prompts/skills/schemas/templates, `adaptive-v2-scenarios.md`), `docs-migrate`, archived `Checker.pm`, historical pre-0.20 migration guides (`0.1.0`–`0.19.0`), and old `docs/reference/` records into repository-level `legacy-compat/` with standalone CLI `legacy-compat/bin/p2t2c_legacy_upgrade.sh` (`--check`, `--close`, `--context`, `--verify`, `--migrate-docs`, `--upgrade-to`); moved behavioral eval rubrics to repository-level `evals/`.
+- Converged the main release package from 112 managed files down to **30** (-73%): unified `.p2t2c/bin/p2t2c` as a single zero-dependency Perl CLI (`create`, `bind-truth`, `archive`, `validate-docs`, `recover`, `compatibility`, `sot`, `check`, `runtime-guard`), consolidated safe-FS primitives, journaled document transactions, and pure-core integrity checking into `P2T2C::Documents`, and kept `.p2t2c/bin/check_p2t2c.sh` as a 6-line compatibility wrapper.
+- Retired the `p2t2c expand` transaction engine (`RULE-GOV-016`, `RULE-GOV-025`): because `compact v2` natively supports both tracked R1 and lightweight R2 (including multi-file `truth_refs` and `p2t2c bind-truth`), staged 3-file format-expansion transactions are no longer needed; architectural initiatives use `p2t2c create --shape standard`. Invoking `p2t2c expand` returns an explicit exit-4 retirement message while historical `expand` journals remain readable during upgrades.
+- Hardened `p2t2c_upgrade.sh` with a zero-write active-legacy guard (blocking targets with open `.p2t2c/runs/*`, `CPK-*`, `CR-*`, `ADR-*`, `submit_proposals/SP-*`, or `specs/*/spec.md|work.md` and directing them to `legacy-compat/`) plus exhaustive transactional cleanup of retired pre-0.20 managed paths via `.p2t2c/migrations/0.19.0-to-0.20.0.md` with byte-exact rollback to `0.15.0`.
+
 ## 0.19.0 - 2026-11-28
 
 - Added deterministic code-to-SOT binding and impact/drift engine (`DEC-GOV-023`, `RULE-GOV-017`, `RULE-GOV-018`, `RULE-GOV-024`): optional `applies_to` (glob patterns including global `**`), `aliases`, and `verify` fields on `docs/sot/manifest.yaml` entries (preserved across `refresh-manifest` / `sync` and path-validated by `Checker.pm`), plus `p2t2c sot impacted [<paths...>] [--staged|--base REF] [--with-clauses] [--max-chars N]` and `p2t2c sot drift [<paths...>] [--staged|--base REF]`.

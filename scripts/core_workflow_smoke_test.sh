@@ -143,31 +143,6 @@ grep -q '^status: completed$' "$target/docs/specs/001-small-change/tasks.md"
 [[ ! -e "$sentinel" ]] || { echo "ERROR: Archive executed a project command" >&2; exit 1; }
 [[ ! -d "$target/.p2t2c/runs" && ! -d "$target/docs/closure" ]] || { echo "ERROR: core Archive created legacy evidence" >&2; exit 1; }
 
-git -C "$target" init -q
-git -C "$target" config user.name p2t2c-fixture
-git -C "$target" config user.email p2t2c-fixture@example.invalid
-git -C "$target" add .
-git -C "$target" commit -qm baseline
-mkdir -p "$target/docs/closure"
-mkdir "$target/.p2t2c/.documents-lock"
-printf '%s\n' "$$" > "$target/.p2t2c/.documents-lock/owner"
-lock_run_log="$tmp_root/shared-document-lock.log"
-(cd "$target" && bash .p2t2c/bin/p2t2c_run.sh --work-id R0-shared-document-lock --event-type route \
-  --risk R0 --execution-shape bounded --implementer lock-fixture --tdd-policy not_applicable \
-  --from-risk R0 --to-risk R0 --from-shape bounded --to-shape bounded) >"$lock_run_log" 2>&1 &
-lock_run_pid=$!
-sleep 0.2
-[[ ! -d "$target/.p2t2c/runs/R0-shared-document-lock" ]] || { echo "ERROR: legacy run ignored the shared document lock" >&2; exit 1; }
-rm "$target/.p2t2c/.documents-lock/owner"
-rmdir "$target/.p2t2c/.documents-lock"
-set +e
-wait "$lock_run_pid"
-lock_run_status=$?
-set -e
-if [[ "$lock_run_status" -ne 0 ]]; then cat "$lock_run_log" >&2; echo "ERROR: legacy run failed after document lock release" >&2; exit 1; fi
-[[ -f "$target/.p2t2c/runs/R0-shared-document-lock/events.jsonl" ]] || { echo "ERROR: legacy run did not resume after document lock release" >&2; exit 1; }
-mv "$target/.p2t2c/runs" "$tmp_root/shared-lock-run"
-
 write_r1 "$target" "008-concurrent-edit" "SP-20260831-concurrent-edit"
 concurrent_tasks="$target/docs/specs/008-concurrent-edit/tasks.md"
 concurrent_log="$tmp_root/archive-concurrent.log"
@@ -319,6 +294,12 @@ set -e
 [[ "$pending_status" -eq 4 ]] || { echo "ERROR: pending R2 did not block Archive" >&2; exit 1; }
 fi
 
+legacy_migrate() {
+  local dir="$1"
+  shift
+  bash "$repo_root/legacy-compat/bin/p2t2c_legacy_upgrade.sh" --migrate-docs --target "$dir" "$@"
+}
+
 if [[ "$scope" == "all" || "$scope" == migration-* ]]; then
 migration="$tmp_root/migration"
 mkdir -p "$migration"
@@ -370,14 +351,14 @@ mkdir -p "$migration/.p2t2c/runs/active-fixture"
 printf 'active\n' > "$migration/.p2t2c/runs/active-fixture/marker"
 if [[ "$scope" == "all" || "$scope" == "migration-security" ]]; then
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 active_status=$?
 set -e
 [[ "$active_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted an active legacy run" >&2; exit 1; }
 rm -rf "$migration/.p2t2c/runs/active-fixture"
 rmdir "$migration/.p2t2c/runs" 2>/dev/null || true
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 unclosed_status=$?
 set -e
 [[ "$unclosed_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted an unclosed legacy CPK" >&2; exit 1; }
@@ -415,7 +396,7 @@ if [[ "$scope" == "all" || "$scope" == "migration-security" ]]; then
 mkdir -p "$migration/docs/reference/archive/adr"
 printf 'collision\n' > "$migration/docs/reference/archive/adr/ADR-900-legacy.md"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 collision_status=$?
 set -e
 [[ "$collision_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted an archive collision" >&2; exit 1; }
@@ -425,7 +406,7 @@ mkdir -p "$target_parent"
 rmdir "$migration/docs/reference/archive/adr"
 ln -s "$target_parent" "$migration/docs/reference/archive/adr"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 parent_symlink_status=$?
 set -e
 [[ "$parent_symlink_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted a symlinked target parent" >&2; exit 1; }
@@ -433,7 +414,7 @@ rm "$migration/docs/reference/archive/adr"
 mv "$migration/docs/adr/ADR-900-legacy.md" "$tmp_root/ADR-900-original.md"
 ln -s "$tmp_root/ADR-900-original.md" "$migration/docs/adr/ADR-900-legacy.md"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 symlink_status=$?
 set -e
 [[ "$symlink_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted a symlinked source" >&2; exit 1; }
@@ -444,12 +425,12 @@ before="$(find "$migration" -type f -not -path '*/.git/*' -exec shasum -a 256 {}
 legacy_before="$(find "$migration/docs/submit_proposals" "$migration/specs" "$migration/docs/adr" "$migration/docs/change_packs" "$migration/docs/closure" -type f -exec shasum -a 256 {} \; | LC_ALL=C sort | shasum -a 256 | awk '{print $1}')"
 mkdir -p "$migration/node_modules"
 ln -s "$tmp_root/target-parent" "$migration/node_modules/unrelated-package-link"
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) | grep -q '"status":"planned"'
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) | grep -q '"status":"planned"'
 after_dry="$(find "$migration" -type f -not -path '*/.git/*' -exec shasum -a 256 {} \; | LC_ALL=C sort | shasum -a 256 | awk '{print $1}')"
 [[ "$before" == "$after_dry" ]] || { echo "ERROR: docs-migrate dry-run wrote files" >&2; exit 1; }
 if [[ "$scope" == "all" || "$scope" == "migration-transaction" ]]; then
 set +e
-(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_FAIL_AT=after_first_source_unlink ./.p2t2c/bin/p2t2c docs-migrate --apply --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_FAIL_AT=after_first_source_unlink legacy_migrate "$migration" --apply --decision-map decision-map.json --json) >/dev/null
 injected_status=$?
 set -e
 [[ "$injected_status" -eq 4 ]] || { echo "ERROR: docs-migrate failure injection did not fail" >&2; exit 1; }
@@ -460,14 +441,14 @@ pending_report="$(find "$migration/.p2t2c/docs-migrate" -mindepth 2 -maxdepth 2 
 perl -0pi -e 's/"status":"rolled_back"/"status":"applying"/' "$pending_report"
 pending_before="$(shasum -a 256 "$pending_report" | awk '{print $1}')"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --dry-run --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --dry-run --decision-map decision-map.json --json) >/dev/null
 pending_report_status=$?
 set -e
 pending_after="$(shasum -a 256 "$pending_report" | awk '{print $1}')"
 [[ "$pending_report_status" -eq 4 && "$pending_before" == "$pending_after" ]] || { echo "ERROR: docs-migrate dry-run recovered or rewrote pending state" >&2; exit 1; }
 perl -0pi -e 's/"status":"applying"/"status":"rolled_back"/' "$pending_report"
 set +e
-partial_output="$(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_HARD_EXIT_AT=rewrite_tmp_partial ./.p2t2c/bin/p2t2c docs-migrate --apply --decision-map decision-map.json --json)"
+partial_output="$(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_HARD_EXIT_AT=rewrite_tmp_partial legacy_migrate "$migration" --apply --decision-map decision-map.json --json)"
 partial_exit_status=$?
 set -e
 [[ "$partial_exit_status" -eq 92 ]] || { printf '%s\n' "$partial_output" >&2; echo "ERROR: docs-migrate partial-write fixture did not stop inside CAS temporary" >&2; exit 1; }
@@ -477,11 +458,11 @@ archive_during_pending_status=$?
 set -e
 [[ "$archive_during_pending_status" -eq 4 ]] || { echo "ERROR: Archive ignored an unfinished document migration" >&2; exit 1; }
 set +e
-(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_HARD_EXIT_AT=cas_after_detach ./.p2t2c/bin/p2t2c docs-migrate --apply --decision-map decision-map.json --json) >/dev/null
+(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_HARD_EXIT_AT=cas_after_detach legacy_migrate "$migration" --apply --decision-map decision-map.json --json) >/dev/null
 hard_exit_status=$?
 set -e
 [[ "$hard_exit_status" -eq 91 ]] || { echo "ERROR: docs-migrate hard-interrupt fixture did not stop inside CAS" >&2; exit 1; }
-apply_json="$(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --apply --decision-map decision-map.json --json)"
+apply_json="$(cd "$migration" && legacy_migrate "$migration" --apply --decision-map decision-map.json --json)"
 report="$(V3_JSON="$apply_json" perl -MJSON::PP -e 'print decode_json($ENV{V3_JSON})->{report}')"
 [[ -f "$migration/docs/proposals/SP-20200101-legacy.md" ]]
 [[ -f "$migration/docs/reference/archive/adr/ADR-900-legacy.md" ]]
@@ -527,14 +508,14 @@ mkdir -p "$fake_dir"
 cp "$migration/$report" "$fake_dir/report.json"
 perl -0pi -e 's/"operation_id":"[^"]+"/"operation_id":"forged"/;s/"source":"[^"]+"/"source":"..\/outside"/' "$fake_dir/report.json"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --rollback .p2t2c/docs-migrate/forged/report.json --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --rollback .p2t2c/docs-migrate/forged/report.json --json) >/dev/null
 forged_status=$?
 set -e
 [[ "$forged_status" -eq 4 ]] || { echo "ERROR: docs-migrate accepted a forged rollback report" >&2; exit 1; }
 rm "$fake_dir/report.json"
 rmdir "$fake_dir"
 set +e
-(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_FAIL_AT=rollback_after_first_rewrite ./.p2t2c/bin/p2t2c docs-migrate --rollback "$report" --json) >/dev/null
+(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_FAIL_AT=rollback_after_first_rewrite legacy_migrate "$migration" --rollback "$report" --json) >/dev/null
 rollback_injected_status=$?
 set -e
 [[ "$rollback_injected_status" -eq 4 ]] || { echo "ERROR: docs-migrate rollback failure injection did not fail" >&2; exit 1; }
@@ -544,7 +525,7 @@ grep -q 'docs/sot/product/PRODUCT.md#DEC-900' "$migration/ACTIVE.md"
 active_after_backup="$tmp_root/ACTIVE.applied"
 cp "$migration/ACTIVE.md" "$active_after_backup"
 rollback_race_log="$tmp_root/rollback-race.log"
-(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_PAUSE_BEFORE_ROLLBACK_MS=1000 ./.p2t2c/bin/p2t2c docs-migrate --rollback "$report" --json) >"$rollback_race_log" 2>&1 &
+(cd "$migration" && P2T2C_TEST_DOCS_MIGRATE_PAUSE_BEFORE_ROLLBACK_MS=1000 legacy_migrate "$migration" --rollback "$report" --json) >"$rollback_race_log" 2>&1 &
 rollback_race_pid=$!
 marker_seen=0
 for _ in $(seq 1 200); do
@@ -565,13 +546,13 @@ cp "$active_after_backup" "$migration/ACTIVE.md"
 cp "$migration/docs/reference/archive/adr/ADR-900-legacy.md" "$tmp_root/archive-before-conflict.md"
 printf 'concurrent edit\n' >> "$migration/docs/reference/archive/adr/ADR-900-legacy.md"
 set +e
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --rollback "$report" --json) >/dev/null
+(cd "$migration" && legacy_migrate "$migration" --rollback "$report" --json) >/dev/null
 rollback_conflict_status=$?
 set -e
 [[ "$rollback_conflict_status" -eq 4 ]] || { echo "ERROR: docs-migrate rollback overwrote a concurrent edit" >&2; exit 1; }
 [[ ! -e "$migration/docs/adr/ADR-900-legacy.md" ]] || { echo "ERROR: conflicting rollback partially restored sources" >&2; exit 1; }
 cp "$tmp_root/archive-before-conflict.md" "$migration/docs/reference/archive/adr/ADR-900-legacy.md"
-(cd "$migration" && ./.p2t2c/bin/p2t2c docs-migrate --rollback "$report" --json) | grep -q '"status":"rolled_back"'
+(cd "$migration" && legacy_migrate "$migration" --rollback "$report" --json) | grep -q '"status":"rolled_back"'
 [[ -f "$migration/docs/adr/ADR-900-legacy.md" && -f "$migration/specs/900-legacy/spec.md" ]]
 grep -q 'docs/adr/ADR-900-legacy.md' "$migration/ACTIVE.md"
 grep -q 'docs/adr/ADR-900-legacy.md' "$migration/ACTIVE.py"

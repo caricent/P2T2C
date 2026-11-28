@@ -84,7 +84,7 @@ Active documents exist only under:
 - `docs/specs/`
 - `docs/sot/`
 
-`docs/reference/archive/` and `docs/sot/_history/` are cold history; `.p2t2c/` contains tools, templates, migration, and legacy compatibility. New work does not use root `docs/reference/archive/specs/`, `docs/reference/archive/change_packs/`, `docs/reference/archive/closure/`, or `docs/reference/archive/adr/`.
+`docs/reference/archive/` and `docs/sot/_history/` are cold history; `.p2t2c/` contains only the pure-core CLI, libraries, on-demand core skills, templates, and current migration notes. Legacy 0.14.x engines and historical migration tooling live in repository-level `legacy-compat/` and are not installed into new consumer projects. New work does not use root `docs/reference/archive/specs/`, `docs/reference/archive/change_packs/`, `docs/reference/archive/closure/`, or `docs/reference/archive/adr/`.
 
 Validation:
 
@@ -143,25 +143,25 @@ The model selects retrieval order, decomposition, implementation, debugging, che
 - Parallel writes require clear non-overlapping ownership and one delivery owner. Local passes do not replace necessary integrated validation.
 - Explicit project methods and engineering gates remain binding. Legacy obligations do not change with the new core.
 
-## RULE-GOV-015: 0.14.x Legacy Compatibility
+## RULE-GOV-015: Standalone Legacy 0.14.x Archive and Upgrade Guard
 
 Status: Active
 
 Rule:
 
-Open 0.14.x work continues with CPK v3, event v1, receipt v1/v2, context/status/evidence/verify/close, fixed reviews, and atomic close. Its defaults, verification profiles, contract digests, and evidence semantics do not change in the new core.
+Starting in 0.20.0, the 0.14.x legacy engine (CPK v3, event v1, receipt v1/v2, context/status/evidence/verify/close, `defaults.yaml`, legacy prompts/skills/schemas/templates) and pre-0.20 historical migration notes live outside the main release roots in the repository-level `legacy-compat/` archive with its standalone upgrader `legacy-compat/bin/p2t2c_legacy_upgrade.sh`.
 
-Legacy tools load only when an existing CPK/run or explicit legacy command is present. New core work never creates legacy artifacts.
+Main release roots ship no 0.14.x legacy runtime; new core work never creates legacy artifacts. `p2t2c_upgrade.sh` must refuse with zero writes whenever a target project still contains active or unmigrated 0.13/0.14.x artifacts (`.p2t2c/runs/*`, `docs/change_packs/CPK-*.md`, `docs/closure/CR-*.md`, `specs/*/spec.md|work.md`, `docs/adr/ADR-*.md`, `docs/submit_proposals/SP-*.md`), directing users to close and archive via `legacy-compat/bin/p2t2c_legacy_upgrade.sh` before upgrading.
 
 Validation:
 
-- Frozen 0.13, 0.14, and 0.14.1 fixtures can continue closure after upgrade.
-- Config, Truth, CPK, run, event, receipt, and sidecar bytes remain unchanged in unmigrated projects.
+- The main upgrader rejects 0.14.x projects with active legacy artifacts non-zero with zero writes.
+- `legacy-compat/bin/p2t2c_legacy_upgrade.sh` validates legacy CPK/CR artifacts, runs `docs-migrate` dry-run/apply/rollback, and cleanly upgrades closed+migrated legacy projects to 0.20.0.
 
 Stop conditions:
 
-- Normal upgrade rewrites active legacy work.
-- Core Archive invokes legacy verify/close.
+- 0.14.x legacy runtime files return to the main release roots or active legacy artifacts bypass the upgrade guard.
+- Core Archive invokes any legacy verification or closure engine.
 
 ## RULE-GOV-016: Minimal Active Records and Compatibility
 
@@ -180,7 +180,7 @@ SP paths are `docs/proposals/SP-YYYYMMDD-short-title.md`. Standard `docs/specs/<
 
 Compact prose may use paragraphs, lists, or existing project tables; only stable front matter and Completion have fixed structure. A controlled Tasks section is optional; if present, validate checkboxes and deferrals without treating fenced examples as tasks.
 
-Expand active compact into v1 standard when complexity requires dedicated design docs. Keep the SP path/ID, progress, and valid checks. Move necessary design and execution state to their owning files; unresolved new semantics remain pending. No reverse compression, legacy conversion, or completed reopening.
+Starting in 0.20.0, `p2t2c expand` is retired: because compact v2 natively supports both R1 and lightweight R2, work that grows into an architectural initiative either records design notes in its compact SP or creates a standard SP via `p2t2c create --shape standard`. No reverse compression, legacy conversion, or completed reopening.
 
 ## RULE-GOV-017: On Demand Context and Continuation
 
@@ -220,18 +220,18 @@ Preserve archive --spec arguments and JSON. archive --proposal resolves the real
 
 The model maintains completion fields rather than asking the user to fill forms. Normal closure invokes Archive once and reuses its document checks, without preceding structural, readiness, repository-wide validation, or `sot lint`. Those tools serve diagnosis, maintenance, or explicit project requirements. Structural valid does not mean ready to archive. Targeted and global validation share rules for the same mode. The core checks explicit declarations and references, not every natural-language obligation. Archive creates no receipt, sidecar, or CR and runs no project commands. Before/after validation, concurrent-edit protection, and interruption recovery are required. Project-owned cleanup reports separately after core success.
 
-## RULE-GOV-020: Explicit Document Migration
+## RULE-GOV-020: Explicit Document Migration (`legacy-compat/`)
 
 Status: Active
 
 Rule:
 
-Normal upgrade never moves project-owned documents. Layout migration is available only through:
+Normal upgrade never moves project-owned documents. Historical 0.13/0.14.x layout migration tooling lives in repository-level `legacy-compat/` and runs only explicitly via:
 
 ```text
-p2t2c docs-migrate --dry-run
-p2t2c docs-migrate --apply
-p2t2c docs-migrate --rollback <report>
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --dry-run
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --apply
+bash legacy-compat/bin/p2t2c_legacy_upgrade.sh --migrate-docs --target <project> --rollback <report>
 ```
 
 Migration moves SP, ADR, CPK, CR/evidence, and legacy specs leaf by leaf; archived originals remain byte-exact. ADR requires an explicit old-ADR to SOT DEC-anchor mapping written by a human first; the migrator never interprets decisions.
@@ -272,17 +272,17 @@ Core structural integrity (`RULE-GOV-009`) always applies. Single-file active pr
 
 Status: Active
 
-`create` generates mechanical scaffolding. Omitting the shape retains standard for compatibility; the model explicitly selects `--shape compact` for tracked R1 or lightweight R2 and may pass repeatable `--truth-ref` values. R2 starts pending; after the human decision enters SOT and `p2t2c sot sync` completes, `p2t2c bind-truth` transactionally binds single- or multi-file SHA-256 digests and advances compact execution state. `expand` consumes valid standard candidates prepared by the model without interpreting business prose. Structural validation is read-only. Optional readiness diagnostics share Archive gates and are not another mandatory step. Unknown declared versions fail explicitly.
+`create` generates mechanical scaffolding. Omitting the shape retains standard for compatibility; the model explicitly selects `--shape compact` for tracked R1 or lightweight R2 and may pass repeatable `--truth-ref` values. R2 starts pending; after the human decision enters SOT and `p2t2c sot sync` completes, `p2t2c bind-truth` transactionally binds single- or multi-file SHA-256 digests and advances compact execution state. `p2t2c expand` and legacy subcommands are retired in 0.20.0 and return an explicit exit-4 notice. Structural validation is read-only. Optional readiness diagnostics share Archive gates and are not another mandatory step. Unknown declared versions fail explicitly.
 
-Creation, truth binding, expansion, and compact Archive use transactions bound to target identity, paths, and before/after content, preserving concurrent user edits. Expansion takes effect when the original SP switches last. Interruption is recoverable; retries do not allocate duplicate work or overwrite existing files. Recovery, migration, and downgrade must not corrupt shared layout. Unrelated record problems do not become a global prerequisite for targeted work.
+Creation, truth binding, and compact Archive use transactions bound to target identity, paths, and before/after content, preserving concurrent user edits; historical `expand` journals remain readable for upgrades. Interruption is recoverable; retries do not allocate duplicate work or overwrite existing files. Recovery, migration, and downgrade must not corrupt shared layout. Unrelated record problems do not become a global prerequisite for targeted work.
 
 ## RULE-GOV-026: Upgrade Downgrade and Release Evidence
 
 Status: Active
 
-Compact v2 is stable for tracked R1 and lightweight R2; clear single-session R1 uses R1-Direct without a workflow file. Fresh installs seed a pure core `.p2t2c/project_config.yaml` without duplicating legacy `methodology` rules, while `.p2t2c/defaults.yaml` preserves legacy 0.14.x CPK/run compatibility. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence.
+The main release package converges to 30 release-managed pure-core files (single zero-dependency Perl CLI `.p2t2c/bin/p2t2c`, `Documents.pm`, `SOT.pm`, four on-demand core skills, and minimal templates). Compact v2 is stable for tracked R1 and lightweight R2; clear single-session R1 uses R1-Direct without a workflow file. Fresh installs seed pure core `.p2t2c/project_config.yaml` and `docs/sot/manifest.yaml`. Release validation focuses on changed functionality, content protection, compatibility, and claimed consumer support; reuse valid evidence.
 
-Ordinary upgrades preserve project-owned configuration, SOT, active records, and legacy bytes. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs up the file and syncs only managed governance entries and cold-history roots while preserving all project entries and supporting byte-exact rollback. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject any record unsupported by the target runtime (including completed compact, compact R2, or multi-file `truth_refs`) with its path rather than converting it. Failed-install rollback restores only state created by the installation and preserves user additions.
+Clean 0.15–0.19 core projects upgrade directly to 0.20.0 while preserving project-owned configuration, SOT, active records, and cold archives; unmodified retired managed files listed in `0.19.0-to-0.20.0.md` are removed transactionally with byte-exact rollback. For project-owned `docs/sot/manifest.yaml`, upgrade transactionally backs up the file and syncs only managed governance entries and cold-history roots while preserving all project entries. Projects with active 0.13/0.14.x legacy artifacts close and archive them through `legacy-compat/` before upgrading. Returning to a layout-compatible runtime, such as standard v1 on 0.15, does not require undoing an already compatible layout; unfinished migration still requires recovery. Supported downgrade paths check target format capabilities and unfinished transactions before replacing runtime files. Reject any record unsupported by the target runtime (including completed compact, compact R2, or multi-file `truth_refs`) with its path rather than converting it. Failed-install rollback restores only state created by the installation and preserves user additions.
 
 ## DEC-GOV-013: Method skills have no Truth authority
 
@@ -342,3 +342,13 @@ Decision: Keep the low-overhead core of 0.18 while strengthening contract discov
 1. **Deterministic code-to-SOT mapping**: extend `docs/sot/manifest.yaml` with optional `applies_to`, `aliases`, and `verify` metadata, and add `p2t2c sot impacted` (paths / `--staged` / `--base` / `--with-clauses`) plus `p2t2c sot drift` (flagging unreviewed domain edits and failing on dangling code-to-SOT references) to prevent missed `INV-*` invariants and silent drift.
 2. **Smarter search & lossless retirement**: upgrade `p2t2c sot search` with alias weighting and CJK 2-gram / multi-term fuzzy fallback, and add `p2t2c sot retire` to enforce and automate `RULE-GOV-024` lossless cold retirement.
 3. **Clean-context verification & modern skills/hooks**: ship four on-demand core skills (`sot-authoring`, `r2-decision`, `spec-verify`, `handoff`), add deterministic Harness `PostToolUse`, Git Hook, and CI recipes in `TOOL_INTEGRATION.md`, and upgrade SOT templates and the 6-scenario behavioral eval rubric.
+
+## DEC-GOV-024: 0.20 Legacy 0.14.x Split-Out, 30-File Release Convergence, and `expand` Retirement
+
+Status: Active
+Date: 2026-11-28
+
+Decision: Strip historical baggage out of the main distributable release roots while preserving a safe standalone upgrade path for legacy consumers:
+1. **Split Legacy 0.14.x out into `legacy-compat/`**: move the 34 legacy 0.14.x files (~4,400 lines of engine, defaults, prompts, skills, schemas, templates), `docs-migrate`, 22 pre-0.20 historical migration notes, and archived `docs/reference/` records out of `P2T2C_{EN,CN}/` into repository-level `legacy-compat/` with standalone `legacy-compat/bin/p2t2c_legacy_upgrade.sh` (`--check`, `--close`, `--migrate-docs`, `--upgrade-to`), and move behavioral eval rubrics to repository-level `evals/`. The main upgrader blocks targets with active/unmigrated legacy artifacts zero-write until closed and archived.
+2. **Converge main release managed files to 30 (112 → 30, -73%)**: unify `.p2t2c/bin/p2t2c` as a single zero-dependency executable Perl CLI (`create`, `bind-truth`, `archive`, `validate-docs`, `recover`, `compatibility`, `sot`, `check`, `runtime-guard`), consolidate safe-FS primitives, transactions, and pure-core integrity checks into `P2T2C::Documents`, and keep `check_p2t2c.sh` as a minimal compatibility shim.
+3. **Retire the `p2t2c expand` transaction engine**: `expand` existed solely because 0.16 trial compact forbade R2; since 0.18, compact v2 natively handles both tracked R1 and lightweight R2 (including multi-file `truth_refs` and `bind-truth`), removing the need for staged 3-file format-migration transactions. Architectural initiatives use `p2t2c create --shape standard`; invoking `expand` exits 4 with explicit guidance while existing historical `expand` journals remain readable.

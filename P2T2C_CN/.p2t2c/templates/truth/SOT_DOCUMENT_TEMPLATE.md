@@ -40,3 +40,21 @@ Date: YYYY-MM-DD
 - **原位收敛与无损冷迁**：演进原地更新；失效条款提取有效义务后用 `p2t2c sot retire <ID> --to docs/sot/_history/<domain>/<FILE>_HISTORY.md --apply` 冷迁，活跃正文不留 `Status: Superseded`、`Partially superseded` 或叠罗汉补丁横幅。
 - **物理分层**：大体积字典/Token/Prompt 精确资源拆至 `*_RESOURCES.md`（在 `manifest.yaml` 标 `kind: "exact_resource"`）；单个活跃散文正文建议控制在 25,000 字符以内，超限时按子主题拆分。
 - **禁入项**：一次性试跑/费用流水、临时工具调用 ID、单次执行日志、完整测试脚本断言清单不进入活跃 SOT。
+
+## 可选 SOT 防熵增策略（`.p2t2c/sot_policy.yaml`）
+
+大型 SOT（如活跃正文 ≥ 15 份或 ≥ 100KB）可创建 `.p2t2c/sot_policy.yaml` 将 `p2t2c sot lint` 切换为 `strict` 并接入 CI（缺失时默认 `advisory`）：
+
+```yaml
+schema_version: 1
+sot_policy:
+  mode: advisory # off | advisory | strict
+  active_prose_char_budget: 25000
+  budget_exempt_paths: []
+  forbid_partially_superseded: true
+  forbid_stacked_amendments: true
+  forbid_temp_noise_patterns:
+    - "call_[0-9a-f]{10,}"
+  derived_index_path: "none" # 启用派生索引时设为 "docs/sot/INDEX.md"
+  custom_forbidden_terms: []
+```
